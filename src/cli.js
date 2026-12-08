@@ -113,8 +113,8 @@ async function doctor() {
   const llm = createLlm(cfg);
   if (llm) {
     try {
-      const t = await llm.complete({ system: 'Reply with the single word OK.', user: 'ping', maxTokens: 5 });
-      ok(`LLM ${cfg.llm.provider}/${llm.model} responded (${t.slice(0, 20)})`);
+      const t = await llm.complete({ system: 'Reply with the single word OK.', user: 'ping', maxTokens: 1000 });
+      ok(`LLM ${cfg.llm.provider}/${llm.model} responded (${t.slice(0, 20) || 'empty reply'})`);
     } catch (err) {
       bad(`LLM: ${err.message}`);
     }

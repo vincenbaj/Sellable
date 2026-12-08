@@ -126,3 +126,12 @@ test('Solana RPC: holdings use both token programs with jsonParsed; RPC errors t
   for (const c of f.calls) assert.equal(JSON.parse(c.init.body).params.at(-1).encoding ?? 'jsonParsed', 'jsonParsed');
   await assert.rejects(sol.getSlot(), /Method not found/);
 });
+
+test("API errors carry the provider's own reason", async () => {
+  const { errorReason } = await import('../src/lib/http.js');
+  assert.equal(errorReason({ type: 'error', error: { type: 'invalid_request_error', message: 'model: not supported' } }), 'model: not supported');
+  assert.equal(errorReason({ error: 'No routes found', errorCode: 'X' }), 'No routes found');
+  assert.equal(errorReason({ status: { error_code: 10002, error_message: 'API Key Missing' } }), 'API Key Missing');
+  const f = mockFetch(() => ({ status: 400, body: { type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low' } } }));
+  await assert.rejects(fetchJson('https://x.test/c', { fetchImpl: f, retries: 0 }), /400 .*: Your credit balance is too low/);
+});

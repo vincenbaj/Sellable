@@ -46,7 +46,8 @@ export function startServer({ cfg, clients, llm, telegram }) {
     try {
       const { alerts } = await watchOnce({
         wallet,
-        runScan: (w) => scan(w, { refresh: true }),
+        // background rescans skip the LLM brief: alerts come from snapshot diffs, not prose
+        runScan: (w) => runCached(`watch:${w}`, (log) => runAgent(w, { cfg, clients, llm: null, log }), { refresh: true }),
         store,
         thresholds: cfg.watch,
       });

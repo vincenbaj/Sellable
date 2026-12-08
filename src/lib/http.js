@@ -33,6 +33,20 @@ export function getLimiter(key, rps) {
   return limiters.get(key);
 }
 
+/** Pull the human-readable reason out of an API error body (Anthropic, OpenAI, CoinGecko, Jupiter, Telegram). */
+export function errorReason(body) {
+  if (!body) return '';
+  if (typeof body === 'string') return body.slice(0, 200);
+  const r =
+    body.error?.message ?? // Anthropic, OpenAI
+    (typeof body.error === 'string' ? body.error : null) ?? // Jupiter
+    body.status?.error_message ?? // CoinGecko
+    body.description ?? // Telegram
+    body.message ??
+    '';
+  return String(r).slice(0, 300);
+}
+
 const backoff = (attempt) => Math.min(8000, 500 * 2 ** attempt) + Math.floor(Math.random() * 250);
 
 /**
@@ -76,7 +90,8 @@ export async function fetchJson(url, { method = 'GET', headers = {}, body, timeo
       await sleep(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : backoff(attempt));
       continue;
     }
-    throw new HttpError(`HTTP ${res.status} from ${redact(url)}`, {
+    const reason = errorReason(json ?? text);
+    throw new HttpError(`HTTP ${res.status} from ${redact(url)}${reason ? `: ${reason}` : ''}`, {
       status: res.status,
       url: redact(url),
       body: json ?? text.slice(0, 500),
