@@ -1,0 +1,498 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sellable: what your Solana tokens are really worth</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,200..900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --fog: #EEF1F4;
+    --paper: #FFFFFF;
+    --ink: #14202B;
+    --steel: #6B7A88;
+    --rule: #D5DCE3;
+    --jade: #1F7A5A;
+    --jade-soft: #D7EDE4;
+    --rasp: #B4235A;
+    --rasp-soft: #F6DCE6;
+    --amber: #9A6A00;
+    --amber-soft: #F7EBCC;
+    --font: 'Archivo', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--fog); color: var(--ink); }
+  body { margin: 0; font-family: var(--font); font-size: 17px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+  a { color: inherit; text-underline-offset: 3px; }
+  a:hover { color: var(--jade); }
+  :focus-visible { outline: 3px solid var(--jade); outline-offset: 2px; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+
+  header.top { display: flex; justify-content: space-between; align-items: baseline; padding: 22px 0 0; gap: 16px; flex-wrap: wrap; }
+  .brand { font-weight: 800; font-stretch: 112%; font-size: 21px; letter-spacing: -0.01em; text-decoration: none; }
+  .brand span { color: var(--rasp); }
+  .status { color: var(--steel); font-size: 14px; }
+
+  .intro { padding: 56px 0 28px; }
+  .intro h1 { font-weight: 300; font-stretch: 118%; font-size: clamp(30px, 4.6vw, 50px); line-height: 1.08; letter-spacing: -0.02em; margin: 0 0 14px; max-width: 18em; }
+  .intro p { color: var(--steel); max-width: 38em; margin: 0 0 26px; }
+  form.ask { display: flex; gap: 10px; flex-wrap: wrap; }
+  form.ask input { flex: 1 1 420px; min-width: 0; font: inherit; font-size: 16px; padding: 14px 16px; border: 1.5px solid var(--ink); background: var(--paper); border-radius: 3px; color: var(--ink); }
+  button, .btn { font: inherit; font-weight: 650; font-size: 16px; padding: 14px 22px; border: 1.5px solid var(--ink); border-radius: 3px; background: var(--ink); color: var(--fog); cursor: pointer; text-decoration: none; display: inline-block; }
+  button.quiet, .btn.quiet { background: transparent; color: var(--ink); padding: 9px 14px; font-size: 15px; }
+  button:disabled { opacity: .5; cursor: progress; }
+  .hint { font-size: 14px; color: var(--steel); margin-top: 10px; }
+
+  .progress { margin: 26px 0 0; font-size: 15px; color: var(--steel); }
+  .progress li { list-style: none; padding: 2px 0; }
+  .progress li:last-child { color: var(--ink); font-weight: 600; }
+  .progress ul { padding: 0; margin: 0; }
+  .error { margin-top: 22px; padding: 14px 16px; border-left: 4px solid var(--rasp); background: var(--rasp-soft); }
+
+  /* ---- verdict ---- */
+  .verdict { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 48px; padding: 44px 0 10px; border-top: 1.5px solid var(--ink); margin-top: 36px; }
+  .verdict .k { font-size: 15px; color: var(--steel); }
+  .verdict .says { font-weight: 200; font-stretch: 125%; font-size: clamp(40px, 7vw, 76px); line-height: 1; letter-spacing: -0.03em; color: var(--steel); }
+  .verdict .gets { font-weight: 850; font-stretch: 70%; font-size: clamp(52px, 9.5vw, 108px); line-height: .92; letter-spacing: -0.03em; color: var(--jade); }
+  .verdict .gets.bad { color: var(--rasp); }
+  .verdict .sub { margin-top: 10px; font-size: 16px; }
+  .wallbar { margin: 26px 0 6px; height: 22px; display: flex; border: 1.5px solid var(--ink); border-radius: 2px; overflow: hidden; background: var(--paper); }
+  .wallbar .seg { height: 100%; display: flex; min-width: 2px; border-right: 1.5px solid var(--paper); }
+  .legend { display: flex; gap: 22px; font-size: 14px; color: var(--steel); flex-wrap: wrap; }
+  .sw { display: inline-block; width: 14px; height: 10px; margin-right: 6px; vertical-align: 0; border: 1px solid var(--ink); }
+
+  .fill { background: var(--jade); }
+  .gap { background: repeating-linear-gradient(135deg, var(--rasp) 0 3px, var(--rasp-soft) 3px 7px); }
+  .unq { background: repeating-linear-gradient(90deg, var(--rule) 0 2px, var(--paper) 2px 6px); }
+
+  h2 { font-weight: 750; font-stretch: 100%; font-size: 24px; letter-spacing: -0.01em; margin: 52px 0 6px; }
+  h2 + .lede { color: var(--steel); margin: 0 0 18px; font-size: 15px; max-width: 44em; }
+
+  /* ---- positions ---- */
+  .rows { border-top: 1.5px solid var(--ink); }
+  .row { border-bottom: 1px solid var(--rule); }
+  .row > button.head { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: grid; grid-template-columns: minmax(110px, 1.1fr) 3fr minmax(170px, 1.3fr); gap: 18px; align-items: center; padding: 16px 4px; }
+  .row > button.head:focus-visible { outline: 3px solid var(--jade); outline-offset: -3px; }
+  .row > button.head:hover .sym { text-decoration: underline; }
+  .sym { font-weight: 800; font-stretch: 105%; font-size: 19px; display: flex; gap: 10px; align-items: center; }
+  .sym img { width: 24px; height: 24px; border-radius: 50%; background: var(--rule); }
+  .sym small { display: block; font-weight: 400; font-stretch: 100%; font-size: 13px; color: var(--steel); }
+  .bar { height: 16px; display: flex; border: 1px solid var(--ink); border-radius: 2px; overflow: hidden; background: var(--paper); }
+  .bar > div { height: 100%; transition: flex-grow 900ms cubic-bezier(.2,.7,.2,1); }
+  .nums { text-align: right; font-size: 15px; }
+  .nums b { font-size: 18px; font-weight: 750; }
+  .nums .of { color: var(--steel); }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; grid-column: 2 / 4; margin-top: -6px; }
+  .chip { font-size: 12.5px; padding: 2px 8px; border-radius: 2px; font-weight: 600; }
+  .chip.high { background: var(--rasp-soft); color: var(--rasp); }
+  .chip.medium { background: var(--amber-soft); color: var(--amber); }
+  .chip.info { background: var(--fog); color: var(--steel); }
+  .detail { display: none; padding: 4px 4px 26px; }
+  .row.open .detail { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 32px; }
+  .why { margin: 0; padding: 0; list-style: none; }
+  .why li { padding: 8px 0 8px 14px; border-left: 3px solid var(--rule); margin-bottom: 8px; font-size: 15.5px; }
+  .why li.high { border-color: var(--rasp); }
+  .why li.medium { border-color: var(--amber); }
+  .why li strong { display: block; font-weight: 700; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; font-size: 14.5px; margin-top: 14px; }
+  .kv dt { color: var(--steel); }
+  .kv dd { margin: 0; text-align: right; }
+  .links { font-size: 14px; margin-top: 12px; display: flex; gap: 14px; flex-wrap: wrap; }
+  figure.curve { margin: 0; }
+  figure.curve figcaption { font-size: 13.5px; color: var(--steel); margin-top: 6px; }
+  svg text { font-family: var(--font); font-size: 11px; fill: var(--steel); }
+
+  .cite { font: inherit; font-size: .78em; font-weight: 650; padding: 0 4px; margin: 0 1px; border: none; border-radius: 2px; background: var(--jade-soft); color: var(--jade); cursor: pointer; vertical-align: 1px; }
+  .cite:hover { background: var(--jade); color: var(--paper); }
+
+  /* ---- brief ---- */
+  .brief { font-size: 19px; line-height: 1.6; max-width: 40em; margin: 0; }
+  .ground { font-size: 14px; margin-top: 12px; color: var(--steel); }
+  .ground b { color: var(--jade); }
+  .ground b.fail { color: var(--rasp); }
+
+  /* ---- watch ---- */
+  .watchbar { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+  .alerts { margin: 16px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--rule); }
+  .alerts li { padding: 12px 0 12px 14px; border-bottom: 1px solid var(--rule); border-left: 3px solid var(--amber); }
+  .alerts li.high { border-left-color: var(--rasp); }
+  .alerts time { color: var(--steel); font-size: 13px; }
+  .alerts p { margin: 2px 0 0; font-size: 15px; }
+  .empty { color: var(--steel); font-size: 15px; padding: 12px 0; }
+
+  /* ---- facts ---- */
+  details.facts summary { cursor: pointer; font-weight: 650; padding: 8px 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; font-weight: 650; color: var(--steel); border-bottom: 1.5px solid var(--ink); padding: 6px 8px; }
+  td { border-bottom: 1px solid var(--rule); padding: 6px 8px; vertical-align: top; }
+  td.id { font-weight: 700; color: var(--jade); white-space: nowrap; }
+  td.val { white-space: nowrap; font-weight: 600; }
+  td.src { color: var(--steel); word-break: break-word; }
+  td.src code { font-size: 12px; }
+  tr.flash td { background: var(--jade-soft); transition: background 1.2s; }
+
+  footer { margin: 64px 0 40px; padding-top: 18px; border-top: 1px solid var(--rule); font-size: 14px; color: var(--steel); display: flex; flex-wrap: wrap; gap: 6px 22px; }
+  .muted { color: var(--steel); }
+  [hidden] { display: none !important; }
+
+  @media (max-width: 760px) {
+    body { font-size: 16px; }
+    .verdict { grid-template-columns: 1fr; }
+    .row > button.head { grid-template-columns: 1fr auto; }
+    .row > button.head .bar { grid-column: 1 / 3; grid-row: 2; }
+    .chips { grid-column: 1 / 3; }
+    .row.open .detail { grid-template-columns: 1fr; }
+    table, thead, tbody, tr, td { display: block; }
+    thead { display: none; }
+    td { border: none; padding: 2px 0; }
+    tr { border-bottom: 1px solid var(--rule); padding: 8px 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bar > div { transition: none; }
+    tr.flash td { transition: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="/">Sell<span>able</span></a>
+    <div class="status" id="status"></div>
+  </header>
+
+  <section class="intro">
+    <h1>Your wallet shows what your tokens are worth. This shows what you could actually sell them for.</h1>
+    <p>Paste any Solana wallet. Sellable prices every token with CoinGecko, asks Jupiter for real sell quotes, and checks liquidity, holders and mint settings onchain. Every number links to where it came from.</p>
+    <form class="ask" id="ask">
+      <label for="wallet" hidden>Solana wallet address</label>
+      <input id="wallet" name="wallet" placeholder="Solana wallet address" autocomplete="off" spellcheck="false" required>
+      <button id="go" type="submit">Check wallet</button>
+    </form>
+    <div class="hint">Read-only. Nothing is signed and no keys are needed. A scan takes 20–60 seconds because every sell size is a live quote.</div>
+    <div class="progress" id="progress" hidden><ul></ul></div>
+    <div class="error" id="error" hidden></div>
+  </section>
+
+  <main id="result" hidden>
+    <section class="verdict" aria-live="polite">
+      <div>
+        <div class="k">Your wallet says</div>
+        <div class="says" id="says"></div>
+        <div class="sub muted" id="saysSub"></div>
+      </div>
+      <div>
+        <div class="k" id="getsLabel">You could get right now</div>
+        <div class="gets" id="gets"></div>
+        <div class="sub" id="getsSub"></div>
+      </div>
+    </section>
+    <div class="wallbar" id="wallbar" role="img"></div>
+    <div class="legend">
+      <span><i class="sw fill"></i>Sellable now</span>
+      <span><i class="sw gap"></i>Lost to slippage if you tried</span>
+      <span><i class="sw unq"></i>Not quoted</span>
+    </div>
+
+    <h2>Positions</h2>
+    <p class="lede" id="posLede"></p>
+    <div class="rows" id="rows"></div>
+
+    <h2>Brief</h2>
+    <p class="lede">Written from the facts below. Each figure carries the ID of the fact it came from, and a check rejects any text that uses a number it can't trace.</p>
+    <p class="brief" id="brief"></p>
+    <div class="ground" id="ground"></div>
+
+    <h2>Watch this wallet</h2>
+    <p class="lede">Sellable rescans on a timer and alerts you when liquidity is pulled, a top holder sells, the sellable value drops, or a new risk appears<span id="tgNote"></span>.</p>
+    <div class="watchbar">
+      <button class="quiet" id="watchBtn" type="button">Start watching</button>
+      <span class="muted" id="watchState"></span>
+    </div>
+    <ul class="alerts" id="alerts"></ul>
+
+    <h2>Facts</h2>
+    <p class="lede">Every figure on this page, with its source. Derived figures show their formula and the facts they use.</p>
+    <details class="facts" id="factsBox">
+      <summary id="factsSummary">Show all facts</summary>
+      <table>
+        <thead><tr><th>ID</th><th>Figure</th><th>Value</th><th>Source</th></tr></thead>
+        <tbody id="facts"></tbody>
+      </table>
+    </details>
+    <p><a class="btn quiet" id="download" href="#">Download report (.md)</a></p>
+  </main>
+
+  <footer>
+    <span>Data provided by <a href="https://www.coingecko.com?utm_source=sellable&utm_medium=referral">CoinGecko</a></span>
+    <span>On-chain data provided by <a href="https://www.geckoterminal.com?utm_source=sellable&utm_medium=referral">GeckoTerminal</a></span>
+    <span>Sell quotes by <a href="https://jup.ag">Jupiter</a></span>
+    <span>Balances and mint settings from Solana RPC</span>
+    <span>Not financial advice.</span>
+  </footer>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const safeUrl = (u) => (/^https:\/\//.test(u || '') ? u : '#');
+const usd = (v) => {
+  if (v == null || !isFinite(v)) return 'n/a';
+  const a = Math.abs(v);
+  if (a >= 1e9) return '$' + (v / 1e9).toFixed(2) + 'B';
+  if (a >= 1e6) return '$' + (v / 1e6).toFixed(2) + 'M';
+  if (a >= 1000) return '$' + Math.round(v).toLocaleString('en-US');
+  if (a >= 1) return '$' + v.toFixed(2);
+  return v === 0 ? '$0' : '$' + v.toPrecision(3);
+};
+const pct = (v, d = 0) => (v == null ? 'n/a' : v.toFixed(d) + '%');
+let report = null;
+let factsById = new Map();
+let alertTimer = null;
+
+fetch('/api/config').then((r) => r.json()).then((c) => {
+  const parts = [`Slippage cap ${c.slippageCapPct}%`];
+  if (!c.hasCoingeckoKey) parts.push('CoinGecko key missing in .env');
+  if (c.llm) parts.push(`Brief by ${c.llm}`);
+  $('status').textContent = parts.join(', ');
+  $('tgNote').textContent = c.telegram ? ', and sends each alert to your Telegram' : '';
+}).catch(() => {});
+
+$('ask').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const w = $('wallet').value.trim();
+  if (w) run(w, false);
+});
+
+async function run(wallet, refresh) {
+  $('error').hidden = true;
+  $('go').disabled = true;
+  $('go').textContent = 'Checking…';
+  $('progress').hidden = false;
+  const list = $('progress').querySelector('ul');
+  list.innerHTML = '<li>Starting</li>';
+  const poll = setInterval(async () => {
+    try {
+      const p = await (await fetch(`/api/progress?wallet=${encodeURIComponent(wallet)}`)).json();
+      list.innerHTML = p.lines.slice(-6).map((l) => `<li>${esc(l)}</li>`).join('');
+    } catch {}
+  }, 900);
+  try {
+    const res = await fetch(`/api/scan?wallet=${encodeURIComponent(wallet)}${refresh ? '&refresh=1' : ''}`);
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error || `Scan failed (${res.status})`);
+    report = body;
+    history.replaceState(null, '', `?wallet=${encodeURIComponent(wallet)}`);
+    render();
+  } catch (err) {
+    $('error').textContent = `Couldn't check this wallet: ${err.message}`;
+    $('error').hidden = false;
+  } finally {
+    clearInterval(poll);
+    $('progress').hidden = true;
+    $('go').disabled = false;
+    $('go').textContent = 'Check wallet';
+  }
+}
+
+function citeHtml(text) {
+  return esc(text).replace(/\[(F\d+(?:\s*,\s*F\d+)*)\]/g, (_, ids) =>
+    ids.split(/\s*,\s*/).map((id) => `<button type="button" class="cite" data-fact="${id}" aria-label="Show source for fact ${id}">${id}</button>`).join(''));
+}
+
+function render() {
+  const r = report;
+  factsById = new Map(r.facts.map((f) => [f.id, f]));
+  const F = (id) => factsById.get(id);
+  const w = r.walletFactIds;
+  $('result').hidden = false;
+
+  if (!r.tokens.length) {
+    $('says').textContent = '$0';
+    $('gets').textContent = '$0';
+    $('saysSub').textContent = '';
+    $('getsSub').innerHTML = citeHtml(r.narrative?.text || '');
+  } else {
+    $('says').textContent = F(w.mark).display;
+    $('saysSub').innerHTML = `Balances × CoinGecko prices <button type="button" class="cite" data-fact="${w.mark}">${w.mark}</button>`;
+    $('gets').textContent = F(w.sellable).display;
+    $('gets').classList.toggle('bad', r.totals.haircutPct >= 50);
+    const lead = r.totals.haircutPct >= 2
+      ? `${esc(F(w.haircut).display)} less, selling only what stays within ${esc(F(w.cap).display)} slippage <button type="button" class="cite" data-fact="${w.sellable}">${w.sellable}</button><button type="button" class="cite" data-fact="${w.haircut}">${w.haircut}</button>`
+      : `Nearly all of it sells within ${esc(F(w.cap).display)} slippage at today's size <button type="button" class="cite" data-fact="${w.sellable}">${w.sellable}</button>`;
+    $('getsSub').innerHTML = `${lead}<br><span class="muted">Selling everything at once instead: ${esc(F(w.fullExit).display)} <button type="button" class="cite" data-fact="${w.fullExit}">${w.fullExit}</button></span>`;
+  }
+
+  // Whole-wallet bar: one segment per position, sized by mark value.
+  const total = r.tokens.reduce((s, t) => s + t.markUsd, 0) || 1;
+  $('wallbar').innerHTML = r.tokens
+    .slice()
+    .sort((a, b) => b.markUsd - a.markUsd)
+    .map((t) => {
+      const share = t.sellableUsd == null ? null : Math.max(0, Math.min(1, t.sellableUsd / t.markUsd || 0));
+      const inner = share == null ? '<div class="unq" style="flex:1"></div>' : `<div class="fill" style="flex:${share}"></div><div class="gap" style="flex:${1 - share}"></div>`;
+      return `<div class="seg" style="flex:${t.markUsd / total}" title="${esc(t.symbol)}: ${usd(t.sellableUsd)} of ${usd(t.markUsd)}">${inner}</div>`;
+    })
+    .join('');
+  $('wallbar').setAttribute('aria-label', `${F(w.sellable)?.display ?? '$0'} sellable of ${F(w.mark)?.display ?? '$0'}`);
+
+  const extra = [];
+  const plural = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+  if (r.totals.notAnalyzedCount) extra.push(`${plural(r.totals.notAnalyzedCount, 'smaller position', 'smaller positions')} (${usd(r.totals.notAnalyzedMarkUsd)}) not analysed`);
+  if (r.totals.unpricedCount) extra.push(`${plural(r.totals.unpricedCount, 'token', 'tokens')} CoinGecko has no price for`);
+  $('posLede').textContent = `Worst first. Open a position to see its sell quotes and why it's flagged.${extra.length ? ' Skipped: ' + extra.join('; ') + '.' : ''}`;
+
+  $('rows').innerHTML = r.tokens.map(rowHtml).join('');
+  requestAnimationFrame(() => {
+    document.querySelectorAll('.bar[data-share]').forEach((b) => {
+      const s = Number(b.dataset.share);
+      b.children[0].style.flexGrow = s;
+      b.children[1].style.flexGrow = 1 - s;
+    });
+  });
+
+  const n = r.narrative;
+  $('brief').innerHTML = citeHtml(n?.text || '');
+  $('ground').innerHTML = n?.grounding?.ok
+    ? `<b>Grounding check passed.</b> ${n.grounding.figuresChecked} figures, each traced to a fact it cites. Written by ${esc(n.author === 'template' ? 'the built-in template' : n.author.replace('llm:', ''))}.${n.rejectedLlmProblems ? ' The LLM draft used figures it couldn’t trace, so it was discarded.' : ''}`
+    : `<b class="fail">Grounding check failed.</b>`;
+
+  $('facts').innerHTML = r.facts.map((f) => {
+    const s = f.source || {};
+    let src;
+    if (s.provider === 'Derived') src = `Derived: ${esc(s.formula)}${f.inputs?.length ? ' from ' + f.inputs.map((i) => `<button type="button" class="cite" data-fact="${i}">${i}</button>`).join('') : ''}`;
+    else src = `${s.url ? `<a href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener">${esc(s.provider)}</a>` : esc(s.provider || '')}${s.endpoint ? ` <code>${esc(s.endpoint)}</code>` : ''}${s.slot ? ` slot ${esc(s.slot)}` : ''}${s.note ? ` ${esc(s.note)}` : ''}`;
+    return `<tr id="fact-${f.id}"><td class="id">${f.id}</td><td>${esc(f.label)}</td><td class="val">${esc(f.display)}</td><td class="src">${src}</td></tr>`;
+  }).join('');
+  $('factsSummary').textContent = `Show all ${r.facts.length} facts`;
+  $('download').href = `/api/report.md?wallet=${encodeURIComponent(r.wallet)}`;
+  refreshAlerts();
+}
+
+function rowHtml(t) {
+  const share = t.sellableUsd == null ? null : Math.max(0, Math.min(1, t.markUsd ? t.sellableUsd / t.markUsd : 0));
+  const bar = share == null
+    ? '<div class="bar"><div class="unq" style="flex:1"></div><div style="flex:0"></div></div>'
+    : `<div class="bar" data-share="${share}"><div class="fill" style="flex:1"></div><div class="gap" style="flex:0"></div></div>`;
+  const chips = t.flags.map((f) => `<span class="chip ${f.severity}">${esc(f.title)}</span>`).join('');
+  const sellTxt = t.sellableUsd == null ? 'not quoted' : usd(t.sellableUsd);
+  const name = t.name && t.name !== t.symbol ? t.name : t.mint.slice(0, 4) + '…' + t.mint.slice(-4);
+  const img = t.imageUrl && /^https:\/\//.test(t.imageUrl) ? `<img src="${esc(t.imageUrl)}" alt="" loading="lazy">` : '';
+  const why = t.flags.length
+    ? `<ul class="why">${t.flags.map((f) => `<li class="${f.severity}"><strong>${esc(f.title)}</strong>${citeHtml(f.detail + ' [' + f.factIds.join(', ') + ']')}</li>`).join('')}</ul>`
+    : '<p class="muted">No risk flags. This position can be sold close to its mark value.</p>';
+  const kv = [
+    ['Balance', t.factIds.balance],
+    ['CoinGecko price', t.factIds.price],
+    ['Sell it all at once', t.factIds.fullExit],
+    ['Loss selling it all', t.factIds.fullExitLoss],
+    ['Liquidity on its side', t.factIds.liquidity],
+    ['24h DEX volume', t.factIds.volume24h],
+    ['Top 10 wallets hold', t.factIds.top10],
+    ['GeckoTerminal score', t.factIds.gtScore],
+    ['Deepest pool', t.factIds.topPool],
+    ['Mint authority', t.factIds.mintAuthority],
+    ['Freeze authority', t.factIds.freezeAuthority],
+  ].filter(([, id]) => id && factsById.get(id))
+   .map(([k, id]) => `<dt>${k}</dt><dd>${esc(factsById.get(id).display)} <button type="button" class="cite" data-fact="${id}">${id}</button></dd>`).join('');
+  const links = [`<a href="${esc(safeUrl(t.links.geckoterminal))}" target="_blank" rel="noopener">GeckoTerminal</a>`, `<a href="${esc(safeUrl(t.links.solscan))}" target="_blank" rel="noopener">Solscan</a>`];
+  if (t.links.topPool) links.push(`<a href="${esc(safeUrl(t.links.topPool))}" target="_blank" rel="noopener">Deepest pool</a>`);
+  return `<div class="row" id="row-${esc(t.mint)}">
+    <button class="head" type="button" aria-expanded="false">
+      <span class="sym">${img}<span>${esc(t.symbol)}<small>${esc(name)}</small></span></span>
+      ${bar}
+      <span class="nums"><b>${sellTxt}</b> <span class="of">of ${usd(t.markUsd)}</span><br><span class="of">${share == null ? 'quote failed' : pct(share * 100) + ' sellable'}</span></span>
+      ${chips ? `<span class="chips">${chips}</span>` : ''}
+    </button>
+    <div class="detail">
+      <div>${why}<div class="links">${links.join('')}</div></div>
+      <div>${curveSvg(t)}<dl class="kv">${kv}</dl></div>
+    </div>
+  </div>`;
+}
+
+// Loss vs sell size, from the actual Jupiter quotes Sellable made. No interpolation, no model.
+function curveSvg(t) {
+  const pts = (t.quotes || []).filter((q) => q.routed).sort((a, b) => a.fraction - b.fraction);
+  if (!pts.length) return t.method === 'par' ? '' : `<p class="muted">${t.method === 'none' ? 'Jupiter found no route to sell this token.' : 'No quotes to plot.'}</p>`;
+  const cap = report.settings.slippageCapPct;
+  const W = 380, H = 170, L = 40, B = 26, T = 10, R = 10;
+  const maxY = Math.max(cap * 2, ...pts.map((p) => p.slippagePct)) * 1.1;
+  // log scale on sell size so small passing sizes and the full exit are both readable
+  const lo = Math.max(1e-4, Math.min(...pts.map((p) => p.fraction)) / 2);
+  const x = (f) => L + ((Math.log10(f) - Math.log10(lo)) / -Math.log10(lo)) * (W - L - R);
+  const y = (s) => T + (1 - Math.max(0, s) / maxY) * (H - T - B);
+  const line = pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.fraction).toFixed(1)},${y(p.slippagePct).toFixed(1)}`).join(' ');
+  const dots = pts.map((p) => `<circle cx="${x(p.fraction).toFixed(1)}" cy="${y(p.slippagePct).toFixed(1)}" r="4" fill="${p.slippagePct <= cap ? 'var(--jade)' : 'var(--rasp)'}"><title>Sell ${pct(p.fraction * 100, 1)} (${usd(p.inUsd)}): get ${usd(p.outUsd)}, lose ${pct(p.slippagePct, 1)}</title></circle>`).join('');
+  return `<figure class="curve">
+    <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Loss versus sell size for ${esc(t.symbol)}">
+      <line x1="${L}" y1="${H - B}" x2="${W - R}" y2="${H - B}" stroke="var(--ink)"/>
+      <line x1="${L}" y1="${T}" x2="${L}" y2="${H - B}" stroke="var(--ink)"/>
+      <line x1="${L}" y1="${y(cap)}" x2="${W - R}" y2="${y(cap)}" stroke="var(--rasp)" stroke-dasharray="4 4"/>
+      <text x="${W - R}" y="${y(cap) - 5}" text-anchor="end">${cap}% cap</text>
+      <text x="${L - 6}" y="${T + 8}" text-anchor="end">${maxY.toFixed(0)}%</text>
+      <text x="${L - 6}" y="${H - B}" text-anchor="end">0%</text>
+      <text x="${L}" y="${H - 8}">${Number((lo * 100).toPrecision(2))}%</text>
+      <text x="${W - R}" y="${H - 8}" text-anchor="end">100% of position</text>
+      <path d="${line}" fill="none" stroke="var(--ink)" stroke-width="1.5"/>
+      ${dots}
+    </svg>
+    <figcaption>Loss vs. sell size (log scale), one dot per live Jupiter quote (${pts.length}). Green dots stay within the cap.</figcaption>
+  </figure>`;
+}
+
+document.addEventListener('click', (e) => {
+  const head = e.target.closest('.row > button.head');
+  if (head) {
+    const row = head.parentElement;
+    const open = row.classList.toggle('open');
+    head.setAttribute('aria-expanded', String(open));
+    return;
+  }
+  const c = e.target.closest('.cite');
+  if (c) {
+    e.preventDefault();
+    e.stopPropagation();
+    $('factsBox').open = true;
+    const tr = document.getElementById(`fact-${c.dataset.fact}`);
+    if (tr) {
+      tr.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+      tr.classList.add('flash');
+      setTimeout(() => tr.classList.remove('flash'), 1600);
+    }
+  }
+});
+
+$('watchBtn').addEventListener('click', async () => {
+  if (!report) return;
+  const watching = $('watchBtn').dataset.watching === '1';
+  await fetch(`/api/watch?wallet=${encodeURIComponent(report.wallet)}`, { method: watching ? 'DELETE' : 'POST' });
+  refreshAlerts();
+});
+
+async function refreshAlerts() {
+  if (!report) return;
+  clearTimeout(alertTimer);
+  try {
+    const a = await (await fetch(`/api/alerts?wallet=${encodeURIComponent(report.wallet)}`)).json();
+    $('watchBtn').dataset.watching = a.watching ? '1' : '0';
+    $('watchBtn').textContent = a.watching ? 'Stop watching' : 'Start watching';
+    $('watchState').textContent = a.watching
+      ? `Checking every ${Math.round(a.intervalSec / 60) || 1} min${a.lastRun ? `, last check ${new Date(a.lastRun).toLocaleTimeString()}` : ', first check running'}${a.lastError ? `. Last check failed: ${a.lastError}` : ''}`
+      : 'Not watching.';
+    $('alerts').innerHTML = a.alerts.length
+      ? a.alerts.map((x) => `<li class="${esc(x.severity)}"><time>${new Date(x.at).toLocaleString()}</time><strong> ${esc(x.title)}</strong><p>${esc(x.message)}</p><p>${(x.links || []).map((l) => `<a href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">${esc(l.label)}</a>`).join(' ')}</p></li>`).join('')
+      : `<li class="empty" style="border:none">${a.watching ? 'No alerts yet. The first check sets the baseline.' : 'No alerts yet. Start watching to get them.'}</li>`;
+    if (a.watching) alertTimer = setTimeout(refreshAlerts, 15000);
+  } catch {}
+}
+
+const initial = new URLSearchParams(location.search).get('wallet');
+if (initial) {
+  $('wallet').value = initial;
+  run(initial, false);
+}
+</script>
+</body>
+</html>

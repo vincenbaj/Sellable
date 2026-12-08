@@ -1,0 +1,28 @@
+{
+  "name": "sellable",
+  "version": "0.1.0",
+  "description": "An AI agent that tells you what your Solana tokens are really worth if you sell, grounded in CoinGecko onchain data and live Jupiter quotes.",
+  "type": "module",
+  "bin": {
+    "sellable": "src/cli.js"
+  },
+  "scripts": {
+    "doctor": "node src/cli.js doctor",
+    "scan": "node src/cli.js scan",
+    "watch": "node src/cli.js watch",
+    "start": "node src/cli.js serve",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20.12"
+  },
+  "keywords": [
+    "solana",
+    "coingecko",
+    "geckoterminal",
+    "jupiter",
+    "ai-agent",
+    "liquidity"
+  ],
+  "license": "MIT"
+}

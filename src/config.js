@@ -1,0 +1,74 @@
+// Loads settings from .env (no dotenv dependency: Node >= 20.12 has process.loadEnvFile).
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+const envPath = path.join(ROOT, '.env');
+if (existsSync(envPath) && typeof process.loadEnvFile === 'function') {
+  process.loadEnvFile(envPath);
+}
+
+function str(key, fallback = '') {
+  const v = process.env[key];
+  return v == null || v.trim() === '' ? fallback : v.trim();
+}
+
+function num(key, fallback) {
+  const v = process.env[key];
+  if (v == null || v.trim() === '') return fallback;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+export function loadConfig() {
+  const jupiterKey = str('JUPITER_API_KEY');
+  const llmKey = str('LLM_API_KEY');
+  const llmProvider = str('LLM_PROVIDER', llmKey ? 'anthropic' : 'none').toLowerCase();
+
+  return {
+    coingecko: {
+      apiKey: str('COINGECKO_API_KEY'),
+      // "pro" covers the Analyst / Lite / Pro plans (pro-api.coingecko.com). "demo" is the free Demo key.
+      tier: str('COINGECKO_API_TIER', 'pro').toLowerCase(),
+    },
+    solana: {
+      rpcUrl: str('SOLANA_RPC_URL', 'https://api.mainnet-beta.solana.com'),
+      rps: num('SOLANA_RPC_RPS', 5),
+    },
+    jupiter: {
+      apiKey: jupiterKey,
+      baseUrl: str('JUPITER_BASE_URL', jupiterKey ? 'https://api.jup.ag/swap/v1' : 'https://lite-api.jup.ag/swap/v1'),
+      rps: num('JUPITER_RPS', 1),
+    },
+    analysis: {
+      slippageCapPct: num('SLIPPAGE_CAP_PCT', 5),
+      minPositionUsd: num('MIN_POSITION_USD', 5),
+      maxTokens: num('MAX_TOKENS', 12),
+      topHolders: num('TOP_HOLDERS', 20),
+      maxQuotesPerToken: num('MAX_QUOTES_PER_TOKEN', 5),
+    },
+    llm: {
+      provider: llmProvider, // anthropic | openai | none
+      apiKey: llmKey,
+      model: str('LLM_MODEL', llmProvider === 'openai' ? 'gpt-4o-mini' : 'claude-haiku-5-5'),
+      baseUrl: str('LLM_BASE_URL', llmProvider === 'openai' ? 'https://api.openai.com/v1' : 'https://api.anthropic.com/v1'),
+    },
+    telegram: {
+      botToken: str('TELEGRAM_BOT_TOKEN'),
+      chatId: str('TELEGRAM_CHAT_ID'),
+    },
+    watch: {
+      intervalSec: num('WATCH_INTERVAL_SEC', 300),
+      sellableDropPct: num('ALERT_SELLABLE_DROP_PCT', 20),
+      liquidityDropPct: num('ALERT_LIQUIDITY_DROP_PCT', 30),
+      holderSellPct: num('ALERT_HOLDER_SELL_PCT', 10),
+    },
+    server: {
+      port: num('PORT', 8787),
+      host: str('HOST', '127.0.0.1'),
+    },
+    dataDir: path.resolve(ROOT, str('DATA_DIR', 'data')),
+  };
+}

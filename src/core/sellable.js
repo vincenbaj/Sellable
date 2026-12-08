@@ -1,0 +1,171 @@
+/**
+ * How much of a position can you actually sell?
+ *
+ * "Mark value" = balance × CoinGecko price. That's what wallets show.
+ * "Sellable value" = USDC you'd receive for the largest chunk you can sell right now while
+ *   losing no more than `capPct` versus the CoinGecko mark price (fees + price impact).
+ * "Full-exit value" = USDC you'd receive selling everything in one go.
+ *
+ * Search strategy (few quotes, because routing APIs are rate-limited):
+ *  1. Quote the full balance. If slippage <= cap, done.
+ *  2. Otherwise fit a constant-product curve to the quote — slippage s = v / (D + v) —
+ *     to estimate the depth D, solve for the size that hits the cap, and quote that.
+ *  3. Bracket and refine (log-space bisection) until the bracket is within 20% or quotes run out.
+ * The sellable figure is always a real Jupiter quote that passed the cap (a lower bound).
+ * CoinGecko's reported token-side liquidity gives the starting guess and a model estimate
+ * we compare against what routing actually delivers.
+ */
+
+export function scaleRaw(raw, fraction) {
+  if (fraction >= 1) return raw;
+  if (!(fraction > 0)) return 0n;
+  return (raw * BigInt(Math.round(fraction * 1e9))) / 1_000_000_000n;
+}
+
+/** Constant-product model: USD received for selling `sellUsd` into depth `depthUsd` (token-side liquidity). */
+export function cpmmOutUsd(sellUsd, depthUsd) {
+  if (!(depthUsd > 0) || !(sellUsd > 0)) return 0;
+  return (sellUsd * depthUsd) / (depthUsd + sellUsd);
+}
+
+/** Constant-product model: largest sale (in USD of mark value) whose slippage stays <= capPct. */
+export function cpmmMaxSellUsd(capPct, depthUsd) {
+  const c = capPct / 100;
+  if (!(depthUsd > 0) || !(c > 0) || c >= 1) return 0;
+  return (c * depthUsd) / (1 - c);
+}
+
+/** Invert the model: depth implied by a quote that lost `slippagePct` on a sale worth `inUsd`. */
+export function depthFromQuote(inUsd, slippagePct) {
+  const s = slippagePct / 100;
+  if (!(s > 0) || s >= 1 || !(inUsd > 0)) return null;
+  return (inUsd * (1 - s)) / s;
+}
+
+export async function measureSellability({ rawAmount, decimals, priceUsd, capPct, quoteFn, maxQuotes = 5, modelDepthUsd = null }) {
+  const raw = BigInt(rawAmount);
+  const uiAmount = Number(raw) / 10 ** decimals;
+  const markUsd = uiAmount * priceUsd;
+  const quotes = [];
+
+  const run = async (fraction) => {
+    const amount = scaleRaw(raw, fraction);
+    if (amount <= 0n) return null;
+    const inUsd = (Number(amount) / 10 ** decimals) * priceUsd;
+    const q = await quoteFn(amount);
+    const outUsd = q?.routed ? q.outUsd : 0;
+    const rec = {
+      fraction: Number(amount) / Number(raw),
+      amountRaw: amount.toString(),
+      inUsd,
+      outUsd,
+      routed: Boolean(q?.routed),
+      slippagePct: inUsd > 0 ? (1 - outUsd / inUsd) * 100 : 0,
+      route: q?.route ?? [],
+      reason: q?.reason ?? null,
+      contextSlot: q?.contextSlot ?? null,
+      endpoint: q?.endpoint ?? null,
+      fetchedAt: q?.fetchedAt ?? null,
+    };
+    quotes.push(rec);
+    return rec;
+  };
+
+  const passes = (r) => r && r.routed && r.slippagePct <= capPct;
+
+  const full = await run(1);
+  let lo = passes(full) ? full : null; // largest size known to pass
+  let hi = lo ? null : full; // smallest size known to fail
+
+  if (!lo && full) {
+    const startDepth = (full.routed && depthFromQuote(full.inUsd, full.slippagePct)) || modelDepthUsd || null;
+    let f = startDepth ? cpmmMaxSellUsd(capPct, startDepth) / markUsd : 0.1;
+
+    for (let i = 1; i < maxQuotes; i++) {
+      const upper = hi.fraction;
+      const lower = lo ? lo.fraction : 0;
+      if (!(f > lower && f < upper * 0.98)) f = lo ? Math.sqrt(lower * upper) : upper / 4;
+      if (!(f > 0)) break;
+      const r = await run(f);
+      if (!r) break;
+      if (passes(r)) lo = r;
+      else hi = r;
+      if (lo && hi.fraction / lo.fraction < 1.2) break;
+      const d = r.routed ? depthFromQuote(r.inUsd, r.slippagePct) : null;
+      f = d ? cpmmMaxSellUsd(capPct, d) / markUsd : NaN;
+    }
+  }
+
+  const routedAny = quotes.some((q) => q.routed);
+  const observedDepthUsd = full?.routed ? depthFromQuote(full.inUsd, full.slippagePct) : null;
+  const modelSellUsd = modelDepthUsd ? Math.min(markUsd, cpmmMaxSellUsd(capPct, modelDepthUsd)) : null;
+
+  return {
+    uiAmount,
+    markUsd,
+    capPct,
+    method: routedAny ? 'jupiter' : 'none',
+    sellableUsd: lo ? lo.outUsd : 0,
+    sellableFraction: lo ? lo.fraction : 0,
+    sellableQuote: lo,
+    fullExitUsd: full?.routed ? full.outUsd : 0,
+    fullExitSlippagePct: full?.routed ? full.slippagePct : null,
+    fullQuote: full,
+    smallestFailingFraction: hi ? hi.fraction : null,
+    observedDepthUsd,
+    modelDepthUsd,
+    modelSellableUsd: modelSellUsd != null ? cpmmOutUsd(modelSellUsd, modelDepthUsd) : null,
+    modelFullExitUsd: modelDepthUsd ? cpmmOutUsd(markUsd, modelDepthUsd) : null,
+    noRouteReason: routedAny ? null : quotes[0]?.reason ?? 'no quote',
+    quotes,
+  };
+}
+
+/** Used when the routing API errored (rate limit, outage): we report "not quoted" instead of guessing. */
+export function unavailableSellability({ rawAmount, decimals, priceUsd, capPct, reason }) {
+  const uiAmount = Number(BigInt(rawAmount)) / 10 ** decimals;
+  return {
+    uiAmount,
+    markUsd: uiAmount * priceUsd,
+    capPct,
+    method: 'unavailable',
+    sellableUsd: null,
+    sellableFraction: null,
+    sellableQuote: null,
+    fullExitUsd: null,
+    fullExitSlippagePct: null,
+    fullQuote: null,
+    smallestFailingFraction: null,
+    observedDepthUsd: null,
+    modelDepthUsd: null,
+    modelSellableUsd: null,
+    modelFullExitUsd: null,
+    noRouteReason: reason ?? 'quote failed',
+    quotes: [],
+  };
+}
+
+/** USDC needs no quote: it's what we sell into. */
+export function parSellability({ rawAmount, decimals, priceUsd, capPct }) {
+  const uiAmount = Number(BigInt(rawAmount)) / 10 ** decimals;
+  const markUsd = uiAmount * priceUsd;
+  return {
+    uiAmount,
+    markUsd,
+    capPct,
+    method: 'par',
+    sellableUsd: markUsd,
+    sellableFraction: 1,
+    sellableQuote: null,
+    fullExitUsd: markUsd,
+    fullExitSlippagePct: 0,
+    fullQuote: null,
+    smallestFailingFraction: null,
+    observedDepthUsd: null,
+    modelDepthUsd: null,
+    modelSellableUsd: null,
+    modelFullExitUsd: null,
+    noRouteReason: null,
+    quotes: [],
+  };
+}

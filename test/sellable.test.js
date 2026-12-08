@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { cpmmMaxSellUsd, cpmmOutUsd, depthFromQuote, measureSellability, scaleRaw } from '../src/core/sellable.js';
+import { cpmmQuoter } from './helpers.js';
+
+const DEC = 6;
+const rawFor = (ui) => String(BigInt(Math.round(ui * 10 ** DEC)));
+
+test('model helpers are consistent', () => {
+  const D = 100_000;
+  const v = cpmmMaxSellUsd(5, D);
+  const slip = (1 - cpmmOutUsd(v, D) / v) * 100;
+  assert.ok(Math.abs(slip - 5) < 1e-9);
+  assert.ok(Math.abs(depthFromQuote(v, slip) - D) < 1e-6);
+  assert.equal(scaleRaw(1_000_000n, 0.5), 500_000n);
+  assert.equal(scaleRaw(1_000_000n, 1), 1_000_000n);
+  assert.equal(scaleRaw(1_000_000n, 0), 0n);
+});
+
+test('deep liquidity: the whole balance is sellable after one quote', async () => {
+  const quoteFn = cpmmQuoter({ priceUsd: 1, decimals: DEC, depthUsd: 10_000_000 });
+  const r = await measureSellability({ rawAmount: rawFor(1000), decimals: DEC, priceUsd: 1, capPct: 5, quoteFn });
+  assert.equal(quoteFn.calls(), 1);
+  assert.equal(r.sellableFraction, 1);
+  assert.ok(r.sellableUsd > 990 && r.sellableUsd < 1000);
+  assert.equal(r.method, 'jupiter');
+});
+
+test('thin liquidity: finds a size within the cap and close to the true maximum', async () => {
+  const depth = 20_000;
+  const quoteFn = cpmmQuoter({ priceUsd: 1, decimals: DEC, depthUsd: depth, feePct: 0.3 });
+  const r = await measureSellability({ rawAmount: rawFor(10_000), decimals: DEC, priceUsd: 1, capPct: 5, quoteFn, maxQuotes: 5, modelDepthUsd: depth });
+  assert.ok(quoteFn.calls() <= 5, `used ${quoteFn.calls()} quotes`);
+  assert.ok(r.sellableQuote, 'found a passing quote');
+  assert.ok(r.sellableQuote.slippagePct <= 5);
+  // True max sale (with 0.3% fee): solve 1 - (1-f)·D/(D + v(1-f)) = 5%
+  const f = 0.003;
+  const trueMax = (depth * ((1 - f) / 0.95 - 1)) / (1 - f);
+  assert.ok(r.sellableQuote.inUsd <= trueMax * 1.0001, 'never above the true maximum');
+  assert.ok(r.sellableQuote.inUsd >= trueMax * 0.8, `within 20% of the max (got ${r.sellableQuote.inUsd}, max ${trueMax})`);
+  assert.ok(r.fullExitUsd < r.markUsd * 0.7);
+  assert.ok(r.fullExitSlippagePct > 5);
+});
+
+test('no route: sellable is zero and the reason is kept', async () => {
+  const quoteFn = cpmmQuoter({ priceUsd: 1, decimals: DEC, depthUsd: 1000, routed: false });
+  const r = await measureSellability({ rawAmount: rawFor(500), decimals: DEC, priceUsd: 1, capPct: 5, quoteFn, maxQuotes: 3 });
+  assert.equal(r.method, 'none');
+  assert.equal(r.sellableUsd, 0);
+  assert.equal(r.noRouteReason, 'COULD_NOT_FIND_ANY_ROUTE');
+  assert.ok(quoteFn.calls() <= 3);
+});
+
+test('cap below the fee floor: nothing passes, sellable is zero (not invented)', async () => {
+  const quoteFn = cpmmQuoter({ priceUsd: 1, decimals: DEC, depthUsd: 1e9, feePct: 1 });
+  const r = await measureSellability({ rawAmount: rawFor(100), decimals: DEC, priceUsd: 1, capPct: 0.5, quoteFn, maxQuotes: 4 });
+  assert.equal(r.sellableUsd, 0);
+  assert.equal(r.method, 'jupiter');
+});

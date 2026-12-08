@@ -1,0 +1,152 @@
+# Sellable
+
+**Your wallet shows what your tokens are worth. Sellable shows what you could actually sell them for.**
+
+Sellable is an AI agent for Solana holders of long-tail tokens. Give it a wallet and it:
+
+1. reads every SPL and Token-2022 balance from Solana RPC,
+2. prices them with **CoinGecko's onchain (GeckoTerminal) data**,
+3. asks **Jupiter** for real sell quotes at several sizes to find how much you can sell before losing more than 5% to slippage,
+4. checks liquidity, 24h volume, holder concentration, pool age, GeckoTerminal score, and the token's mint/freeze authority onchain,
+5. writes a short brief where **every figure cites the fact it came from**, and rejects any text (including LLM output) that uses a number it can't trace,
+6. keeps watching and alerts you (console, web UI, Telegram) when liquidity is pulled, a top holder sells, or your sellable value drops.
+
+> A brief reads like: *Your wallet shows $X at CoinGecko prices, but only $Y can be sold right now within the 5% slippage cap, a Z% haircut [F2, F3, F1, F4].* Each [F#] links to the figure's source.
+
+**Demo video:** _add your YouTube / Loom / X link here_
+**Live demo:** _add your deployed URL here (or "run locally", see below)_
+
+| Wallet verdict | Position detail | Watch alerts |
+|---|---|---|
+| ![verdict](docs/screenshots/verdict.png) | ![position](docs/screenshots/position.png) | ![alerts](docs/screenshots/alerts.png) |
+
+_Screenshots are from a real wallet scan. Add them to `docs/screenshots/` before submitting._
+
+---
+
+## Who it's for
+
+People holding tokens from pump.fun, new Raydium/Meteora pools and other long-tail launches. Wallets and portfolio trackers multiply balance × last price. For a thin token that number can't be sold: dumping a $4,000 position into a pool with $8,000 on the token's side loses about a third of it to price impact. Sellable answers "how much could I actually get out, right now, and why not more?"
+
+## Quick start
+
+Requires **Node.js 20.12+**. No npm dependencies to install.
+
+```bash
+git clone https://github.com/<you>/sellable.git
+cd sellable
+cp .env.example .env        # add COINGECKO_API_KEY (and optionally JUPITER_API_KEY, SOLANA_RPC_URL)
+npm run doctor              # checks every key and API connection
+npm run scan -- <WALLET>    # one-off analysis in the terminal (+ Markdown report in data/reports/)
+npm start                   # web UI at http://127.0.0.1:8787
+```
+
+Other commands:
+
+```bash
+npm run scan -- <WALLET> --facts    # also list every figure with its source
+npm run scan -- <WALLET> --json     # full machine-readable report
+npm run watch -- <WALLET>           # rescan every 5 min and alert on changes
+npm test                            # 44 offline tests (parsers, sellable search, grounding, alerts, pipeline)
+```
+
+Keys:
+
+| Key | Needed? | Where |
+|---|---|---|
+| `COINGECKO_API_KEY` | yes | Hackathon Analyst key via the access form, or any CoinGecko API key |
+| `JUPITER_API_KEY` | recommended | Free at [portal.jup.ag](https://portal.jup.ag). Without it the rate-limited `lite-api.jup.ag` is used |
+| `SOLANA_RPC_URL` | recommended | Any mainnet RPC (public endpoint works, but is rate-limited) |
+| `LLM_API_KEY` | optional | Anthropic or any OpenAI-compatible API. Without it the brief is written from a template that always passes the grounding check |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | optional | Alerts to Telegram |
+
+## How CoinGecko API is used
+
+CoinGecko is the source of every price, liquidity, volume, holder and pool figure. All calls are made with the Pro/Analyst base URL (`pro-api.coingecko.com/api/v3`).
+
+| Endpoint | What Sellable uses it for |
+|---|---|
+| `GET /onchain/simple/networks/solana/token_price/{addresses}` with `include_24hr_vol`, `include_24hr_price_change`, `include_total_reserve_in_usd` | One batched call prices every token in the wallet (up to 100 per call). This is the **mark price**: the benchmark every sell quote is measured against. Tokens CoinGecko can't price are listed separately, never guessed. |
+| `GET /onchain/networks/solana/tokens/{address}?include=top_pools&include_composition=true` | `total_reserve_in_usd` (the token's own side of liquidity across all pools) is the **depth model**. It seeds the search for the largest sellable size and is compared with what routing actually delivers (`DEPTH_MISMATCH` flag). Also 24h volume (used for "days to exit at 10% of volume"). |
+| `GET /onchain/networks/solana/tokens/{address}/pools` | Deepest pool, its DEX and age (`YOUNG_POOL` flag), and links to GeckoTerminal. |
+| `GET /onchain/networks/solana/tokens/{address}/info` | GeckoTerminal score (`LOW_GT_SCORE`), top-10 holder share (`WHALE_CONCENTRATION`), honeypot flag, mint/freeze authority (cross-checked onchain). |
+| `GET /onchain/networks/solana/tokens/{address}/top_holders` | Top holders, stored each watch cycle so the agent can detect **a top holder selling** (`WHALE_SELL` alert). Pool vaults and exchanges are filtered out by label. |
+| `GET /ping` | `npm run doctor` connectivity check. |
+
+Requests are rate-limited to stay under the Analyst plan's 500 calls/min and cached for 30s (CoinGecko's paid-plan cache interval). Every figure keeps the exact endpoint it came from (never the key), so you can re-run it. CoinGecko and GeckoTerminal are credited wherever their data appears, as the [attribution guide](https://brand.coingecko.com/resources/attribution-guide) asks.
+
+## How Solana is used
+
+- **Wallet reads from Solana RPC**: `getBalance` and `getTokenAccountsByOwner` (jsonParsed) for both the SPL Token program and **Token-2022**, merged per mint.
+- **Onchain mint checks**: `getMultipleAccounts` (jsonParsed) reads each mint's **mint authority**, **freeze authority**, and the risky Token-2022 extensions **permanent delegate** and **transfer fee**. The chain is the source of truth for these. GeckoTerminal's values are only a fallback.
+- **Wallet or program?** Sellable checks whether each authority address lies on the ed25519 curve. A regular wallet (on-curve) means one private key can mint, freeze or seize at will: a **high** risk. A program-derived address (off-curve) means a bridge, multisig or protocol controls it: **medium**. Tokens listed on CoinGecko get an **info** note instead.
+- **Jupiter routing across Solana DEXes**: `GET /swap/v1/quote` for selling the token into USDC at several sizes. The "sellable" number is always a real routed quote, recorded with its context slot.
+- **Solscan links** for the wallet, each mint and each top holder, so every onchain figure can be checked in an explorer.
+
+Sellable is read-only. It never asks for keys or signs anything.
+
+## How the agent works
+
+```
+wallet ──► Solana RPC: balances + mint state
+       ──► CoinGecko: batch prices ──► pick positions ≥ $5 (top 12 by value)
+       ──► per position: CoinGecko token/pools/info/holders + Jupiter quotes
+       ──► facts (F1…Fn, each with a source) + risk flags (each citing facts)
+       ──► brief (LLM or template) ──► grounding check ──► report / UI / alerts
+```
+
+**Finding the sellable amount with few quotes.** Quote the full balance first. If the loss vs the CoinGecko mark is within the cap (default 5%), the whole position is sellable. Otherwise fit a constant-product curve (`loss = v / (D + v)`) to the quote to estimate depth `D`, jump to the size that should hit the cap, then bracket and refine (log-space bisection) until the bracket is within 20%. Liquid tokens need one quote; thin ones use up to `MAX_QUOTES_PER_TOKEN` (default 5). The reported number is the best *passing* quote, so it is a lower bound and never an extrapolation.
+
+**Grounding.** Every number is a Fact with an ID, value, display string and source (`CoinGecko API` + endpoint + GeckoTerminal link, `Solana RPC` + slot + Solscan link, `Jupiter` + request + slot, or `Derived` + formula + input fact IDs). Before any text is shown, `validateNarrative` checks every sentence: each figure must appear in a fact *that sentence cites*. An LLM draft that fails is sent back once with the problems listed, then replaced by the template brief. If a quote request fails, that position is shown as "not quoted" and left out of the totals.
+
+**Watch mode.** Each cycle saves a snapshot in `data/state/`. Changes since the last snapshot raise alerts:
+
+| Alert | Fires when (defaults, all configurable) |
+|---|---|
+| `WALLET_SELLABLE_DROP` | wallet sellable value down ≥ 20% |
+| `LIQUIDITY_DROP` | a token's liquidity down ≥ 30% |
+| `TOKEN_SELLABLE_DROP` | a position's sellable value down ≥ 20% |
+| `WHALE_SELL` / `WHALE_EXIT` | a top holder's balance down ≥ 10%, or a top-10 holder drops off the list |
+| `NEW_RISK` | a new high-severity flag (e.g. a route disappears, freeze authority appears) |
+
+Alerts go to the console, `data/alerts.jsonl`, the web UI, and Telegram if configured.
+
+### Risk flags
+
+`ILLIQUID` (< 50% sellable), `NO_ROUTE`, `THIN_LIQUIDITY` (< $25k), `LARGE_POSITION` (≥ 10% of liquidity), `SLOW_EXIT` (> 3 days at 10% of daily volume), `WHALE_CONCENTRATION` (top 10 ≥ 50%), `MINT_AUTHORITY`, `FREEZE_AUTHORITY`, `PERMANENT_DELEGATE`, `TRANSFER_FEE`, `HONEYPOT`, `YOUNG_POOL` (< 7 days), `LOW_GT_SCORE` (< 30), `DEPTH_MISMATCH` (routing behaves like < 30% of reported liquidity). USDC, USDT and PYUSD keep their issuer authorities without raising alarms. Mint/freeze authority and permanent delegates are graded by who holds them: info for tokens listed on CoinGecko or verified on GeckoTerminal (bridged, wrapped and tokenized assets), medium when a program address holds them, high when a regular wallet does. Holder concentration is also info for established tokens (listed, with ≥ $1M liquidity), where exchanges and treasuries hold large balances. `DEPTH_MISMATCH` is only checked when a position is at least 1% of the reported depth, since smaller sales mostly measure fees.
+
+## Project structure
+
+```
+src/
+  cli.js              doctor | scan | watch | serve
+  server.js           JSON API + web UI (node:http, no framework)
+  config.js           .env loading (process.loadEnvFile)
+  sources/            coingecko.js, solana.js, jupiter.js (plain fetch + parsers)
+  core/               sellable.js (quote search), analyze.js (facts + flags), facts.js
+  agent/              scan.js, narrative.js, grounding.js, llm.js, watch.js
+  notify/telegram.js
+  render.js           terminal + Markdown report
+web/index.html        single-page UI
+test/                 offline tests with synthetic fixtures
+docs/DEMO.md          3-minute demo script
+```
+
+## Limits
+
+- Sellable values use quotes into USDC at scan time. Markets move, and a quote is not a fill.
+- Only the top 12 positions worth $5 or more are analysed by default (`MAX_TOKENS`, `MIN_POSITION_USD`).
+- CoinGecko's holder data is in beta. Whale alerts only compare snapshots when CoinGecko has refreshed it.
+- Not financial advice. Sellable describes liquidity risk. It doesn't tell you what to buy or sell.
+
+## Built for Long Tail (Superteam Earn × CoinGecko)
+
+New project, built during the hackathon build window (from 1 Dec 2026). No code predates it.
+
+## Attribution
+
+Data provided by [CoinGecko](https://www.coingecko.com) · On-chain data provided by [GeckoTerminal](https://www.geckoterminal.com) · Sell quotes by [Jupiter](https://jup.ag) · Balances from Solana RPC
+
+## License
+
+MIT
