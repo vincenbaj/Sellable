@@ -80,7 +80,10 @@ async function saveReport(report) {
 
 async function doctor() {
   const ok = (m) => console.log(`  \x1b[32m✓\x1b[0m ${m}`);
-  const bad = (m) => console.log(`  \x1b[31m✗\x1b[0m ${m}`);
+  const bad = (m) => {
+    process.exitCode = 1; // so scripts (deploy/setup.sh) can stop on a failed check
+    console.log(`  \x1b[31m✗\x1b[0m ${m}`);
+  };
   const info = (m) => console.log(`  \x1b[2m•\x1b[0m ${m}`);
   console.log('Sellable doctor\n');
   const [major, minor] = process.versions.node.split('.').map(Number);

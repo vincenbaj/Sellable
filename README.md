@@ -137,7 +137,7 @@ src/
 web/index.html        single-page UI
 test/                 offline tests with synthetic fixtures
 docs/DEMO.md          3-minute demo script
-deploy/               systemd unit and Caddyfile for a public demo
+deploy/               setup script, systemd unit and Caddyfile for a public demo
 ```
 
 ## Running a public demo
@@ -149,7 +149,7 @@ Sellable is built to run on your own machine. To put it on a server for others t
 - **`LLM_DAILY_LIMIT`** caps LLM-written briefs per day; after that the template writes them.
 - **`TRUST_PROXY=1`** behind Caddy or nginx, so limits apply per visitor.
 
-`deploy/sellable.service` (systemd) and `deploy/Caddyfile` (reverse proxy, automatic HTTPS with a domain) are ready-made starting points. Keep `HOST=127.0.0.1` so only the proxy can reach the app, and keep the server's `.env` off GitHub.
+On Ubuntu, `bash deploy/setup.sh [domain]` does the rest: it checks `.env`, runs the doctor and tests, installs the systemd unit (`deploy/sellable.service`) and Caddy as a reverse proxy (automatic HTTPS with a domain), and opens ports 80/443 in ufw. Keep `HOST=127.0.0.1` so only the proxy can reach the app, and keep the server's `.env` off GitHub.
 
 ## Limits
 
