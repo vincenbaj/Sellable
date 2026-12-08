@@ -112,7 +112,7 @@
   figure.curve figcaption { font-size: 13.5px; color: var(--steel); margin-top: 6px; }
   svg text { font-family: var(--font); font-size: 11px; fill: var(--steel); }
   svg text.axis { font-size: 11px; fill: var(--ink); font-weight: 600; }
-  svg text.ann { font-size: 11.5px; fill: var(--ink); font-weight: 650; paint-order: stroke; stroke: var(--fog); stroke-width: 4px; }
+  svg text.ann { font-size: 11.5px; fill: var(--ink); font-weight: 650; paint-order: stroke; stroke: var(--fog); stroke-width: 9px; stroke-linejoin: round; }
   svg text.cap { fill: var(--rasp); }
   svg text.dim { font-size: 10px; }
   figure.curve figcaption { font-size: 14px; color: var(--ink); line-height: 1.45; }
@@ -556,14 +556,54 @@ function curveSvg(t) {
 
   const best = [...pts].reverse().find((p) => p.slippagePct <= cap) || null;
   const full = pts.find((p) => p.fraction >= 0.999) || null;
-  const label = (p, text, above) => {
-    const px = x(p.fraction);
-    const anchor = px > W - 120 ? 'end' : px < L + 60 ? 'start' : 'middle';
-    return `<text x="${px + (anchor === 'end' ? -4 : anchor === 'start' ? 4 : 0)}" y="${y(loss(p)) + (above ? -11 : 20)}" text-anchor="${anchor}" class="ann">${text}</text>`;
+  // Labels go where nothing else is: each tries spots around its dot and takes the first one
+  // that touches no quote line, dot, other label or the cap marking.
+  const measure = curveSvg.ctx || (curveSvg.ctx = document.createElement('canvas').getContext('2d'));
+  measure.font = `650 11.5px ${getComputedStyle(document.body).fontFamily}`;
+  const textW = (str) => measure.measureText(str).width * 1.05;
+  const P = pts.map((p) => [x(p.fraction), y(loss(p))]);
+  const segs = P.slice(1).map((q, i) => [...P[i], ...q]);
+  const capLine = [L, y(cap), W - R, y(cap)];
+  const overlaps = (a, b) => a.x1 < b.x2 && b.x1 < a.x2 && a.y1 < b.y2 && b.y1 < a.y2;
+  const crosses = ([x1, y1, x2, y2], b) => {
+    const n = Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 2);
+    for (let k = 0; k <= n; k++) {
+      const sx = x1 + ((x2 - x1) * k) / n, sy = y1 + ((y2 - y1) * k) / n;
+      if (sx > b.x1 && sx < b.x2 && sy > b.y1 && sy < b.y2) return true;
+    }
+    return false;
+  };
+  const dotBoxes = P.map(([px, py]) => ({ x1: px - 5.5, y1: py - 5.5, x2: px + 5.5, y2: py + 5.5 }));
+  // the "5% cap" text: left above the line unless a dot or the quote line is there
+  const capTxt = `${cap}% cap`, capW = textW(capTxt);
+  const capSpot = [[L + 6, y(cap) - 5, 'start'], [W - R - 4, y(cap) - 5, 'end'], [L + 6, y(cap) + 14, 'start'], [W - R - 4, y(cap) + 14, 'end']]
+    .map(([tx, ty, anchor]) => { const x1 = anchor === 'start' ? tx : tx - capW; return { tx, ty, anchor, box: { x1: x1 - 2, y1: ty - 11, x2: x1 + capW + 2, y2: ty + 2 } }; })
+    .find((c) => c.box.y1 >= T && c.box.y2 <= H - B - 2 && !dotBoxes.some((b) => overlaps(c.box, b)) && !segs.some((sg) => crosses(sg, c.box)))
+    || { tx: L + 6, ty: y(cap) - 5, anchor: 'start', box: { x1: L + 4, y1: y(cap) - 16, x2: L + 8 + capW, y2: y(cap) - 3 } };
+  const boxes = [...dotBoxes, capSpot.box];
+  const LH = 13;
+  const place = (p, variants) => {
+    const [px, py] = [x(p.fraction), y(loss(p))];
+    const cands = [];
+    for (const gap of [10, 24])
+      for (const lines of variants)
+        for (const [dx, dy] of [[1, 1], [-1, -1], [-1, 1], [1, -1], [0, 1], [0, -1]]) {
+          const w = Math.max(...lines.map(textW)), h = lines.length * LH;
+          const left = dx > 0 ? px + 8 : dx < 0 ? px - 8 - w : px - w / 2;
+          const top = dy > 0 ? py + gap - 3 : py - gap - h + 3;
+          cands.push({ lines, dx, px, top, box: { x1: left - 2, y1: top - 1, x2: left + w + 2, y2: top + h + 1 } });
+        }
+    const inside = (c) => c.box.x1 >= L + 2 && c.box.x2 <= W - 2 && c.box.y1 >= 2 && c.box.y2 <= H - B - 2;
+    const clear = (c, withCap) => !boxes.some((b) => overlaps(c.box, b)) && !segs.some((sg) => crosses(sg, c.box)) && !(withCap && crosses(capLine, c.box));
+    const pick = cands.find((c) => inside(c) && clear(c, true)) || cands.find((c) => inside(c) && clear(c, false)) || cands.find(inside) || cands[0];
+    boxes.push(pick.box);
+    const anchor = pick.dx > 0 ? 'start' : pick.dx < 0 ? 'end' : 'middle';
+    const tx = pick.dx > 0 ? px + 8 : pick.dx < 0 ? px - 8 : px;
+    return pick.lines.map((ln, i) => `<text x="${tx.toFixed(1)}" y="${(pick.top + 10 + i * LH).toFixed(1)}" text-anchor="${anchor}" class="ann">${ln}</text>`).join('');
   };
   const annotations = [
-    best && best !== full ? label(best, `max within cap: ${usd(best.inUsd)}`, loss(best) > cap * 0.6 ? false : true) : '',
-    full ? label(full, `sell all: −${pct(loss(full), 1)}`, true) : '',
+    full ? place(full, [[`sell all: −${pct(loss(full), 1)}`]]) : '',
+    best && best !== full ? place(best, [[`max within cap: ${usd(best.outUsd)} back`], ['max within cap:', `${usd(best.outUsd)} back`]]) : '',
   ].join('');
 
   const line = pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.fraction).toFixed(1)},${y(loss(p)).toFixed(1)}`).join(' ');
@@ -575,18 +615,18 @@ function curveSvg(t) {
   const small = pts[0];
   const parts = [];
   if (small.fraction < 0.999) parts.push(`A small sale (${usd(small.inUsd)}) loses ${pct(loss(small), 1)} to fees and the gap to the CoinGecko price.`);
-  if (best && best !== full) parts.push(`The loss stays within the ${cap}% cap up to about ${fmtShare(best.fraction)} of the position (${usd(best.inUsd)}).`);
+  if (best && best !== full) parts.push(`The loss stays within the ${cap}% cap up to about ${fmtShare(best.fraction)} of the position: selling ${usd(best.inUsd)} worth returns ${usd(best.outUsd)}.`);
   else if (!best) parts.push(`Even the smallest sale tested loses more than the ${cap}% cap.`);
-  if (full) parts.push(`Selling it all at once loses ${pct(loss(full), 1)}.`);
+  if (full) parts.push(`Selling it all at once (${usd(full.inUsd)} worth) returns ${usd(full.outUsd)}, a ${pct(loss(full), 1)} loss.`);
 
   return `<figure class="curve">
     <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Loss versus sell size for ${esc(t.symbol)}. ${esc(parts.join(' '))}">
       <line x1="${L}" y1="${H - B}" x2="${W - R}" y2="${H - B}" stroke="var(--ink)"/>
       <line x1="${L}" y1="${T}" x2="${L}" y2="${H - B}" stroke="var(--ink)"/>
       <line x1="${L}" y1="${y(cap)}" x2="${W - R}" y2="${y(cap)}" stroke="var(--rasp)" stroke-dasharray="4 4"/>
-      <text x="${L + 6}" y="${y(cap) - 5}" class="cap">${cap}% cap</text>
+      <text x="${capSpot.tx}" y="${capSpot.ty}" text-anchor="${capSpot.anchor}" class="cap">${capTxt}</text>
       <text x="${L - 6}" y="${T + 8}" text-anchor="end">${maxY.toFixed(0)}%</text>
-      <text x="${L - 6}" y="${y(cap) + 4}" text-anchor="end">${cap}%</text>
+      ${H - B - y(cap) >= 16 && y(cap) - T >= 20 ? `<text x="${L - 6}" y="${y(cap) + 4}" text-anchor="end">${cap}%</text>` : ''}
       <text x="${L - 6}" y="${H - B}" text-anchor="end">0%</text>
       <text transform="translate(13 ${(T + H - B) / 2}) rotate(-90)" text-anchor="middle" class="axis">Loss vs CoinGecko price</text>
       ${xTicks}

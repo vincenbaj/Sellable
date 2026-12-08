@@ -15,8 +15,8 @@ It also checks **before you buy**: give it a token and an amount ("$500 of this"
 
 > A brief reads like: *Your wallet shows $X at CoinGecko prices, but only $Y can be sold right now within the 5% slippage cap, a Z% haircut [F2, F3, F1, F4].* Each [F#] links to the figure's source.
 
-**Demo video:** _add your YouTube / Loom / X link here_
-**Live demo:** _add your deployed URL here (or "run locally", see below)_
+- **Demo video:** _add your YouTube / Loom / X link here_
+- **Live demo:** _add your deployed URL here (or "run locally", see below)_
 
 | Check before you buy | Position detail | Explained alert |
 |---|---|---|
