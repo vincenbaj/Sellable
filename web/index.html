@@ -111,6 +111,11 @@
   figure.curve { margin: 0; }
   figure.curve figcaption { font-size: 13.5px; color: var(--steel); margin-top: 6px; }
   svg text { font-family: var(--font); font-size: 11px; fill: var(--steel); }
+  svg text.axis { font-size: 11px; fill: var(--ink); font-weight: 600; }
+  svg text.ann { font-size: 11.5px; fill: var(--ink); font-weight: 650; paint-order: stroke; stroke: var(--fog); stroke-width: 4px; }
+  svg text.cap { fill: var(--rasp); }
+  svg text.dim { font-size: 10px; }
+  figure.curve figcaption { font-size: 14px; color: var(--ink); line-height: 1.45; }
 
   .cite { font: inherit; font-size: .78em; font-weight: 650; padding: 0 4px; margin: 0 1px; border: none; border-radius: 2px; background: var(--jade-soft); color: var(--jade); cursor: pointer; vertical-align: 1px; }
   .cite:hover { background: var(--jade); color: var(--paper); }
@@ -529,28 +534,68 @@ function curveSvg(t) {
   const pts = (t.quotes || []).filter((q) => q.routed).sort((a, b) => a.fraction - b.fraction);
   if (!pts.length) return t.method === 'par' ? '' : `<p class="muted">${t.method === 'none' ? 'Jupiter found no route to sell this token.' : 'No quotes to plot.'}</p>`;
   const cap = report.settings.slippageCapPct;
-  const W = 380, H = 170, L = 40, B = 26, T = 10, R = 10;
-  const maxY = Math.max(cap * 2, ...pts.map((p) => p.slippagePct)) * 1.1;
-  // log scale on sell size so small passing sizes and the full exit are both readable
-  const lo = Math.max(1e-4, Math.min(...pts.map((p) => p.fraction)) / 2);
+  if (pts.length === 1 && pts[0].fraction >= 0.999 && pts[0].slippagePct <= cap) {
+    return `<p class="muted">One live Jupiter quote was enough: selling the whole position at once loses ${pct(Math.max(0, pts[0].slippagePct), 1)}, inside the ${cap}% cap.</p>`;
+  }
+  const loss = (p) => Math.max(0, p.slippagePct);
+  const W = 440, H = 250, L = 54, B = 58, T = 16, R = 18;
+  const lo = Math.max(1e-4, pts[0].fraction / 2);
+  const maxY = Math.max(cap * 2, ...pts.map(loss)) * 1.12;
   const x = (f) => L + ((Math.log10(f) - Math.log10(lo)) / -Math.log10(lo)) * (W - L - R);
-  const y = (s) => T + (1 - Math.max(0, s) / maxY) * (H - T - B);
-  const line = pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.fraction).toFixed(1)},${y(p.slippagePct).toFixed(1)}`).join(' ');
-  const dots = pts.map((p) => `<circle cx="${x(p.fraction).toFixed(1)}" cy="${y(p.slippagePct).toFixed(1)}" r="4" fill="${p.slippagePct <= cap ? 'var(--jade)' : 'var(--rasp)'}"><title>Sell ${pct(p.fraction * 100, 1)} (${usd(p.inUsd)}): get ${usd(p.outUsd)}, lose ${pct(p.slippagePct, 1)}</title></circle>`).join('');
+  const y = (v) => T + (1 - v / maxY) * (H - T - B);
+  const fmtShare = (f) => `${f >= 0.1 ? Math.round(f * 100) : Number((f * 100).toPrecision(2))}%`;
+
+  // x ticks: the smallest quote, round shares (0.1%, 1%, 10%) that don't crowd it, and 100%; each with its dollar size
+  const first = pts[0].fraction;
+  const ticks = [first, ...[0.001, 0.01, 0.1].filter((f) => f > first * 2.5 && f < 0.4), 1].filter((f, i, a) => a.indexOf(f) === i);
+  const xTicks = ticks
+    .map((f) => `<line x1="${x(f)}" y1="${H - B}" x2="${x(f)}" y2="${H - B + 4}" stroke="var(--ink)"/>
+      <text x="${x(f)}" y="${H - B + 17}" text-anchor="${f === 1 ? 'end' : f === first ? 'start' : 'middle'}">${fmtShare(f)}</text>
+      <text x="${x(f)}" y="${H - B + 30}" text-anchor="${f === 1 ? 'end' : f === first ? 'start' : 'middle'}" class="dim">${usd(t.markUsd * f)}</text>`)
+    .join('');
+
+  const best = [...pts].reverse().find((p) => p.slippagePct <= cap) || null;
+  const full = pts.find((p) => p.fraction >= 0.999) || null;
+  const label = (p, text, above) => {
+    const px = x(p.fraction);
+    const anchor = px > W - 120 ? 'end' : px < L + 60 ? 'start' : 'middle';
+    return `<text x="${px + (anchor === 'end' ? -4 : anchor === 'start' ? 4 : 0)}" y="${y(loss(p)) + (above ? -11 : 20)}" text-anchor="${anchor}" class="ann">${text}</text>`;
+  };
+  const annotations = [
+    best && best !== full ? label(best, `max within cap: ${usd(best.inUsd)}`, loss(best) > cap * 0.6 ? false : true) : '',
+    full ? label(full, `sell all: −${pct(loss(full), 1)}`, true) : '',
+  ].join('');
+
+  const line = pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.fraction).toFixed(1)},${y(loss(p)).toFixed(1)}`).join(' ');
+  const dots = pts
+    .map((p) => `<circle cx="${x(p.fraction).toFixed(1)}" cy="${y(loss(p)).toFixed(1)}" r="5" fill="${p.slippagePct <= cap ? 'var(--jade)' : 'var(--rasp)'}"><title>Sell ${fmtShare(p.fraction)} (${usd(p.inUsd)}): get ${usd(p.outUsd)}, lose ${pct(p.slippagePct, 1)}</title></circle>`)
+    .join('');
+
+  // plain-language summary, built only from the quotes above
+  const small = pts[0];
+  const parts = [];
+  if (small.fraction < 0.999) parts.push(`A small sale (${usd(small.inUsd)}) loses ${pct(loss(small), 1)} to fees and the gap to the CoinGecko price.`);
+  if (best && best !== full) parts.push(`The loss stays within the ${cap}% cap up to about ${fmtShare(best.fraction)} of the position (${usd(best.inUsd)}).`);
+  else if (!best) parts.push(`Even the smallest sale tested loses more than the ${cap}% cap.`);
+  if (full) parts.push(`Selling it all at once loses ${pct(loss(full), 1)}.`);
+
   return `<figure class="curve">
-    <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Loss versus sell size for ${esc(t.symbol)}">
+    <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Loss versus sell size for ${esc(t.symbol)}. ${esc(parts.join(' '))}">
       <line x1="${L}" y1="${H - B}" x2="${W - R}" y2="${H - B}" stroke="var(--ink)"/>
       <line x1="${L}" y1="${T}" x2="${L}" y2="${H - B}" stroke="var(--ink)"/>
       <line x1="${L}" y1="${y(cap)}" x2="${W - R}" y2="${y(cap)}" stroke="var(--rasp)" stroke-dasharray="4 4"/>
-      <text x="${L + 6}" y="${y(cap) - 5}">${cap}% cap</text>
+      <text x="${L + 6}" y="${y(cap) - 5}" class="cap">${cap}% cap</text>
       <text x="${L - 6}" y="${T + 8}" text-anchor="end">${maxY.toFixed(0)}%</text>
+      <text x="${L - 6}" y="${y(cap) + 4}" text-anchor="end">${cap}%</text>
       <text x="${L - 6}" y="${H - B}" text-anchor="end">0%</text>
-      <text x="${L}" y="${H - 8}">${Number((lo * 100).toPrecision(2))}%</text>
-      <text x="${W - R}" y="${H - 8}" text-anchor="end">100% of position</text>
+      <text transform="translate(13 ${(T + H - B) / 2}) rotate(-90)" text-anchor="middle" class="axis">Loss vs CoinGecko price</text>
+      ${xTicks}
+      <text x="${(L + W - R) / 2}" y="${H - 6}" text-anchor="middle" class="axis">Share of position sold, and its value (log scale)</text>
       <path d="${line}" fill="none" stroke="var(--ink)" stroke-width="1.5"/>
       ${dots}
+      ${annotations}
     </svg>
-    <figcaption>Loss vs. sell size (log scale), one dot per live Jupiter quote (${pts.length}). Green dots stay within the cap.</figcaption>
+    <figcaption>${esc(parts.join(' '))} Each dot is a live Jupiter quote (${pts.length}); green ones stay within the cap.</figcaption>
   </figure>`;
 }
 

@@ -22,7 +22,7 @@ It also checks **before you buy**: give it a token and an amount ("$500 of this"
 |---|---|---|
 | ![verdict](docs/screenshots/verdict.png) | ![position](docs/screenshots/position.png) | ![alerts](docs/screenshots/alerts.png) |
 
-_Screenshots are from a real wallet scan. Add them to `docs/screenshots/` before submitting._
+_All three are real runs on live data: a before-you-buy check of ACAT at $500, and watch mode on a small demo wallet (SOL, KLED, AVA) after AVA was moved to another wallet._
 
 ---
 
