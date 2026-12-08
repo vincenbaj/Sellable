@@ -55,13 +55,15 @@ step "4/6 Installing Caddy"
 if command -v caddy > /dev/null; then
   echo "Already installed: $(caddy version | cut -d' ' -f1)"
 else
-  sudo apt-get update -qq
-  sudo apt-get install -y -qq curl gnupg > /dev/null
+  # Ubuntu often runs its own updates in the background on a fresh server: wait for them (up to 10 min) instead of failing
+  APT=(sudo apt-get -o DPkg::Lock::Timeout=600 -qq)
+  echo "(If Ubuntu is installing its own updates right now, this waits for them to finish first.)"
+  command -v gpg > /dev/null || { "${APT[@]}" update && "${APT[@]}" install -y gnupg > /dev/null; }
   curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | sudo gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
   curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | sudo tee /etc/apt/sources.list.d/caddy-stable.list > /dev/null
   sudo chmod o+r /usr/share/keyrings/caddy-stable-archive-keyring.gpg /etc/apt/sources.list.d/caddy-stable.list
-  sudo apt-get update -qq
-  sudo apt-get install -y -qq caddy > /dev/null
+  "${APT[@]}" update
+  "${APT[@]}" install -y caddy > /dev/null
   echo "Installed: $(caddy version | cut -d' ' -f1)"
 fi
 
