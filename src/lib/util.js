@@ -62,6 +62,13 @@ export function fmtPct(v, digits = 1) {
   return `${v.toFixed(digits)}%`;
 }
 
+// Share of a position: whole percents, except below 1% where rounding to "0%" would hide the real figure.
+export function fmtSharePct(v) {
+  if (v == null || !Number.isFinite(v)) return 'n/a';
+  if (v > 0 && v < 1) return `${Number(v.toPrecision(2))}%`;
+  return `${v.toFixed(0)}%`;
+}
+
 export function fmtAmount(v) {
   if (v == null || !Number.isFinite(v)) return 'n/a';
   const a = Math.abs(v);

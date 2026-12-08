@@ -67,7 +67,11 @@
   .verdict .gets.bad { color: var(--rasp); }
   .verdict .sub { margin-top: 10px; font-size: 16px; }
   .wallbar { margin: 26px 0 6px; height: 22px; display: flex; border: 1.5px solid var(--ink); border-radius: 2px; overflow: hidden; background: var(--paper); }
-  .wallbar .seg { height: 100%; display: flex; min-width: 2px; border-right: 1.5px solid var(--paper); }
+  .wallbar .seg { height: 100%; display: flex; border-right: 2px solid var(--paper); }
+  .wallbar .seg:last-child, .walllabels span:last-child { border-right: 0; }
+  .walllabels { display: flex; margin: 0 0 14px; font-size: 13px; line-height: 1.3; color: var(--steel); }
+  .walllabels span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 8px; border-right: 2px solid transparent; }
+  .walllabels b { color: var(--ink); font-weight: 650; }
   .legend { display: flex; gap: 22px; font-size: 14px; color: var(--steel); flex-wrap: wrap; }
   .sw { display: inline-block; width: 14px; height: 10px; margin-right: 6px; vertical-align: 0; border: 1px solid var(--ink); }
 
@@ -208,15 +212,16 @@
         <div class="sub muted" id="saysSub"></div>
       </div>
       <div>
-        <div class="k" id="getsLabel">You could get right now</div>
+        <div class="k" id="getsLabel">Sellable within the slippage cap</div>
         <div class="gets" id="gets"></div>
         <div class="sub" id="getsSub"></div>
       </div>
     </section>
     <div class="wallbar" id="wallbar" role="img"></div>
+    <div class="walllabels" id="walllabels" aria-hidden="true"></div>
     <div class="legend">
       <span><i class="sw fill"></i><span id="legFill">Sellable now</span></span>
-      <span><i class="sw gap"></i><span id="legGap">Lost to slippage if you tried</span></span>
+      <span><i class="sw gap"></i><span id="legGap">Not sellable within the slippage cap</span></span>
       <span id="legUnq"><i class="sw unq"></i>Not quoted</span>
     </div>
 
@@ -274,6 +279,8 @@ const usd = (v) => {
   return v === 0 ? '$0' : '$' + v.toPrecision(3);
 };
 const pct = (v, d = 0) => (v == null ? 'n/a' : v.toFixed(d) + '%');
+// shares below 1% keep two significant digits instead of rounding to "0%"
+const sharePct = (v) => (v == null ? 'n/a' : v > 0 && v < 1 ? Number(v.toPrecision(2)) + '%' : v.toFixed(0) + '%');
 let report = null;
 let factsById = new Map();
 let alertTimer = null;
@@ -353,9 +360,9 @@ function citeHtml(text) {
 
 function setWalletLabels() {
   $('saysLabel').textContent = 'Your wallet says';
-  $('getsLabel').textContent = 'You could get right now';
+  $('getsLabel').textContent = 'Sellable within the slippage cap';
   $('legFill').textContent = 'Sellable now';
-  $('legGap').textContent = 'Lost to slippage if you tried';
+  $('legGap').textContent = 'Not sellable within the slippage cap';
   $('legUnq').hidden = false;
   $('posTitle').textContent = 'Positions';
   $('watchSection').hidden = false;
@@ -388,6 +395,7 @@ function renderCheck() {
   const back = t.method === 'jupiter' ? Math.max(0, Math.min(1, t.fullExitUsd / r.check.spendUsd)) : 0;
   $('wallbar').innerHTML = `<div class="seg" style="flex:1"><div class="fill" style="flex:${back}"></div><div class="gap" style="flex:${1 - back}"></div></div>`;
   $('wallbar').setAttribute('aria-label', `${Math.round(back * 100)}% of the amount spent comes back if sold straight away`);
+  $('walllabels').innerHTML = '';
   $('legFill').textContent = 'Back in USDC';
   $('legGap').textContent = 'Lost on the round trip';
   $('legUnq').hidden = true;
@@ -428,26 +436,48 @@ function render() {
   } else {
     $('says').textContent = F(w.mark).display;
     $('saysSub').innerHTML = `Balances × CoinGecko prices <button type="button" class="cite" data-fact="${w.mark}">${w.mark}</button>`;
+    $('getsLabel').textContent = `Sellable within ${F(w.cap).display} slippage`;
     $('gets').textContent = F(w.sellable).display;
     $('gets').classList.toggle('bad', r.totals.haircutPct >= 50);
-    const lead = r.totals.haircutPct >= 2
-      ? `${esc(F(w.haircut).display)} less, selling only what stays within ${esc(F(w.cap).display)} slippage <button type="button" class="cite" data-fact="${w.sellable}">${w.sellable}</button><button type="button" class="cite" data-fact="${w.haircut}">${w.haircut}</button>`
+    const cut = r.totals.haircutPct >= 2;
+    const lead = cut
+      ? `${esc(F(w.haircut).display)} less than your wallet says; the rest stays unsold <button type="button" class="cite" data-fact="${w.sellable}">${w.sellable}</button><button type="button" class="cite" data-fact="${w.haircut}">${w.haircut}</button>`
       : `Nearly all of it sells within ${esc(F(w.cap).display)} slippage at today's size <button type="button" class="cite" data-fact="${w.sellable}">${w.sellable}</button>`;
-    $('getsSub').innerHTML = `${lead}<br><span class="muted">Selling everything at once instead: ${esc(F(w.fullExit).display)} <button type="button" class="cite" data-fact="${w.fullExit}">${w.fullExit}</button></span>`;
+    const allAtOnce = cut ? `Selling everything at once, past the ${esc(F(w.cap).display)} limit` : 'Selling everything at once';
+    $('getsSub').innerHTML = `${lead}<br><span class="muted">${allAtOnce}: ${esc(F(w.fullExit).display)} <button type="button" class="cite" data-fact="${w.fullExit}">${w.fullExit}</button></span>`;
   }
 
-  // Whole-wallet bar: one segment per position, sized by mark value.
+  // Whole-wallet bar: one segment per position, sized by mark value. Positions under 3% of the
+  // wallet are merged into one segment so they don't render as unreadable slivers.
   const total = r.tokens.reduce((s, t) => s + t.markUsd, 0) || 1;
-  $('wallbar').innerHTML = r.tokens
-    .slice()
-    .sort((a, b) => b.markUsd - a.markUsd)
-    .map((t) => {
-      const share = t.sellableUsd == null ? null : Math.max(0, Math.min(1, t.sellableUsd / t.markUsd || 0));
-      const inner = share == null ? '<div class="unq" style="flex:1"></div>' : `<div class="fill" style="flex:${share}"></div><div class="gap" style="flex:${1 - share}"></div>`;
-      return `<div class="seg" style="flex:${t.markUsd / total}" title="${esc(t.symbol)}: ${usd(t.sellableUsd)} of ${usd(t.markUsd)}">${inner}</div>`;
+  const sorted = r.tokens.slice().sort((a, b) => b.markUsd - a.markUsd);
+  const small = sorted.filter((t) => t.markUsd / total < 0.03);
+  const segs = (small.length >= 2 ? sorted.filter((t) => !small.includes(t)) : sorted).map((t) => ({
+    name: t.symbol, mark: t.markUsd, sellable: t.sellableUsd ?? 0, quotedMark: t.sellableUsd == null ? 0 : t.markUsd,
+  }));
+  if (small.length >= 2) {
+    segs.push({
+      name: `${small.length} smaller`, mark: small.reduce((s, t) => s + t.markUsd, 0),
+      sellable: small.reduce((s, t) => s + (t.sellableUsd ?? 0), 0),
+      quotedMark: small.reduce((s, t) => s + (t.sellableUsd == null ? 0 : t.markUsd), 0),
+      title: small.map((t) => t.symbol).join(', '),
+    });
+  }
+  $('wallbar').innerHTML = segs
+    .map((g) => {
+      const m = g.mark || 1;
+      const fill = Math.max(0, Math.min(g.sellable, g.quotedMark)) / m, gap = Math.max(0, g.quotedMark - g.sellable) / m, unq = (g.mark - g.quotedMark) / m;
+      const inner = [fill && `<div class="fill" style="flex:${fill}"></div>`, gap && `<div class="gap" style="flex:${gap}"></div>`, unq && `<div class="unq" style="flex:${unq}"></div>`].filter(Boolean).join('');
+      return `<div class="seg" style="flex:${g.mark / total}" title="${esc(g.title ? `${g.name}: ${g.title}` : g.name)} · ${usd(g.sellable)} of ${usd(g.mark)} sellable">${inner}</div>`;
     })
     .join('');
+  // names under the bar, only where a segment is wide enough to hold one
+  $('walllabels').innerHTML = segs
+    .map((g) => `<span style="flex:${g.mark / total}">${g.mark / total >= 0.1 ? `<b>${esc(g.name)}</b> ${usd(g.sellable)} of ${usd(g.mark)}` : ''}</span>`)
+    .join('');
   $('wallbar').setAttribute('aria-label', `${F(w.sellable)?.display ?? '$0'} sellable of ${F(w.mark)?.display ?? '$0'}`);
+  $('legGap').textContent = `Not sellable within ${F(w.cap)?.display ?? 'the'} slippage${F(w.cap) ? '' : ' cap'}`;
+  $('legUnq').hidden = !r.tokens.some((t) => t.sellableUsd == null);
 
   const extra = [];
   const plural = (k, one, many) => `${k} ${k === 1 ? one : many}`;
@@ -519,7 +549,7 @@ function rowHtml(t) {
     <button class="head" type="button" aria-expanded="false">
       <span class="sym">${img}<span>${esc(t.symbol)}<small>${esc(name)}</small></span></span>
       ${bar}
-      <span class="nums"><b>${sellTxt}</b> <span class="of">of ${usd(t.markUsd)}</span><br><span class="of">${share == null ? 'quote failed' : pct(share * 100) + ' sellable'}</span></span>
+      <span class="nums"><b>${sellTxt}</b> <span class="of">of ${usd(t.markUsd)}</span><br><span class="of">${share == null ? 'quote failed' : sharePct(share * 100) + ' sellable'}</span></span>
       ${chips ? `<span class="chips">${chips}</span>` : ''}
     </button>
     <div class="detail">

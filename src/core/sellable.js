@@ -11,8 +11,11 @@
  *  2. Quote a small test sale (~$10) to measure fixed costs: pool and transfer fees, and any gap
  *     between the CoinGecko price and the pool. If even that loses more than the cap, nothing is sellable.
  *  3. Model the remaining loss as price impact, loss(v) = floor + v / (D + v), fit the depth D to the
- *     failing quote, solve for loss = cap, and quote that size.
- *  4. Bracket and refine (log-space bisection) until the bracket is within 20% or quotes run out.
+ *     smallest failing quote and quote the size the model says loses 85% of the cap. Aiming under the
+ *     cap matters: real loss curves are often steeper than the model, and a guess aimed at exactly the
+ *     cap can land just above it again and again, leaving no passing quote at all.
+ *  4. Once a real size passes, aim at 95% of the cap inside the bracket, falling back to log-space
+ *     bisection when the model would barely move. Stop when the bracket is within 20% or quotes run out.
  * The sellable figure is always a real Jupiter quote that passed the cap (a lower bound).
  * CoinGecko's reported token-side liquidity gives the starting guess and a model estimate
  * we compare against what routing actually delivers.
@@ -96,23 +99,26 @@ export async function measureSellability({ rawAmount, decimals, priceUsd, capPct
       const impact = r.slippagePct - (feeFloorPct ?? 0);
       return r.routed ? depthFromQuote(r.inUsd, impact) : null;
     };
-    const targetImpact = capPct - (feeFloorPct ?? 0);
-    const guess = (r) => {
+    const room = capPct - (feeFloorPct ?? 0);
+    const guess = (r, aim) => {
       const d = fitDepth(r) || modelDepthUsd;
-      return d && targetImpact > 0 ? cpmmMaxSellUsd(targetImpact, d) / markUsd : NaN;
+      return d && room > 0 ? cpmmMaxSellUsd(room * aim, d) / markUsd : NaN;
     };
-    let f = guess(hi);
+    // aim under the cap until something bigger than the test sale has passed, then close in
+    const aim = () => (lo === probe ? 0.85 : 0.95);
+    let f = guess(hi, aim());
 
     for (let i = quotes.length; lo && i < maxQuotes; i++) {
       const upper = hi.fraction;
       const lower = lo.fraction;
       if (upper / lower < 1.2) break;
-      if (!(f > lower * 1.05 && f < upper * 0.95)) f = Math.sqrt(lower * upper); // log-space bisection
+      // a guess must cut the bracket by at least 10% on each side, or we bisect in log space
+      if (!(f > lower * 1.1 && f < upper * 0.9)) f = Math.sqrt(lower * upper);
       const r = await run(f);
       if (!r) break;
       if (passes(r)) lo = r;
       else hi = r;
-      f = guess(passes(r) ? hi : r);
+      f = guess(hi, aim());
     }
   }
 

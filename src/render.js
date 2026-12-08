@@ -1,5 +1,5 @@
 // Text renderings of a report (wallet scan or before-you-buy check): terminal and a Markdown memo.
-import { fmtPct, fmtUsd, shortAddr } from './lib/util.js';
+import { fmtPct, fmtSharePct, fmtUsd, shortAddr } from './lib/util.js';
 
 const useColor = process.stdout.isTTY && !process.env.NO_COLOR;
 const paint = (code) => (s) => (useColor ? `\x1b[${code}m${s}\x1b[0m` : String(s));
@@ -118,7 +118,7 @@ export function renderTerminal(report, { showFacts = false } = {}) {
 
   out.push(c.dim(`  ${pad('TOKEN', 10)} ${lpad('MARK', 11)} ${lpad('SELLABLE', 11)} ${lpad('SHARE', 6)} ${lpad('FULL EXIT', 11)} ${lpad('LIQUIDITY', 11)}  FLAGS`));
   for (const t of report.tokens) {
-    const share = t.sellableSharePct == null ? '—' : fmtPct(t.sellableSharePct, 0);
+    const share = t.sellableSharePct == null ? '—' : fmtSharePct(t.sellableSharePct);
     const shareCol = t.sellableSharePct == null ? c.dim : t.sellableSharePct < 50 ? c.red : t.sellableSharePct < 90 ? c.yellow : c.green;
     const flags = t.flags.map((f) => sevColor(f.severity)(f.code)).join(' ');
     out.push(
@@ -182,7 +182,7 @@ export function renderMarkdown(report) {
     out.push('');
     for (const t of report.tokens) {
       if (report.kind !== 'check') {
-        const share = t.sellableSharePct == null ? 'not quoted' : `${fmtPct(t.sellableSharePct, 0)} sellable`;
+        const share = t.sellableSharePct == null ? 'not quoted' : `${fmtSharePct(t.sellableSharePct)} sellable`;
         out.push(`### ${t.symbol}: ${t.sellableUsd == null ? 'not quoted' : fmtUsd(t.sellableUsd)} of ${fmtUsd(t.markUsd)} (${share})`);
         out.push('');
       }

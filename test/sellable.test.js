@@ -80,3 +80,23 @@ test('fees above the cap: the small test sale fails, so nothing is sellable and 
   assert.ok(r.probeQuote.routed && r.probeQuote.slippagePct > 5);
   assert.equal(quoteFn.calls(), 2, 'full + test sale, no wasted quotes');
 });
+
+test('loss that grows steadily with size (seen on CLAUDIA): still finds a real passing size near the cap', async () => {
+  // Loss ≈ 0.2% + 93 × share sold for small sales, flattening out to about 35% for a full exit,
+  // as in a live run. The old search kept aiming at exactly 5%, landed just above it three times,
+  // and reported only the $31 test sale.
+  const price = 0.01, balance = 31_000_000, mark = balance * price;
+  let calls = 0;
+  const quoteFn = async (amount) => {
+    calls++;
+    const inUsd = (Number(amount) / 10 ** DEC) * price;
+    const share = inUsd / mark;
+    const lossPct = 0.2 + 35.3 * (1 - Math.exp(-share * 93 / 35.3));
+    return { routed: true, outUsd: inUsd * (1 - lossPct / 100) };
+  };
+  const r = await measureSellability({ rawAmount: rawFor(balance), decimals: DEC, priceUsd: price, capPct: 5, quoteFn, maxQuotes: 5 });
+  assert.ok(calls <= 5, `used ${calls} quotes`);
+  assert.ok(r.sellableQuote.slippagePct <= 5, 'the reported size is a quote that passed');
+  // the true limit is about 5.4% of the position; anything above 4% is a useful answer, 0.01% is not
+  assert.ok(r.sellableFraction > 0.04, `found ${(r.sellableFraction * 100).toFixed(2)}% of the position`);
+});

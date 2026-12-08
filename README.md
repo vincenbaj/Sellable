@@ -50,7 +50,7 @@ npm run scan -- <WALLET> --facts    # also list every figure with its source
 npm run scan -- <WALLET> --json     # full machine-readable report
 npm run check -- <TOKEN> --usd 500  # before you buy: round trip on $500 of a token
 npm run watch -- <WALLET>           # rescan every 5 min and alert on changes
-npm test                            # 57 offline tests (parsers, sellable search, grounding, alerts, checks, pipeline)
+npm test                            # 60 offline tests (parsers, sellable search, grounding, alerts, checks, pipeline)
 ```
 
 Keys:

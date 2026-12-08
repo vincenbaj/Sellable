@@ -1,7 +1,7 @@
 // Turns raw data for one position into Facts (with sources) and risk Flags (that cite those facts).
 import { derived } from './facts.js';
 import { addressKind } from '../lib/curve.js';
-import { daysSince, fmtAmount, fmtDays, fmtPct, fmtUsd, shortAddr } from '../lib/util.js';
+import { daysSince, fmtAmount, fmtDays, fmtPct, fmtSharePct, fmtUsd, shortAddr } from '../lib/util.js';
 import { gtPoolUrl, gtTokenUrl } from '../sources/coingecko.js';
 import { solscanAccount, solscanToken, USDC } from '../sources/solana.js';
 
@@ -160,7 +160,7 @@ export function analyzeToken(ctx) {
     add('sellableShare', {
       label: `${symbol} share of mark value that is sellable`,
       value: sharePct,
-      display: fmtPct(sharePct, 0),
+      display: fmtSharePct(sharePct),
       unit: '%',
       source: derived('sellable ÷ mark'),
       inputs: [f.sellable.id, f.mark.id],
