@@ -7,6 +7,9 @@ const cite = (...ids) => {
   return list.length ? ` [${[...new Set(list)].join(', ')}]` : '';
 };
 
+/** "a 58% haircut" but "an 11.6% loss", "an 8% haircut", "an 80% haircut" */
+const aOrAn = (display) => (/^(8|1[18](\D|$))/.test(String(display).replace(/^[$-]/, '')) ? 'an' : 'a');
+
 /** "Some sentence." + [F1] → "Some sentence [F1]." */
 const withCite = (sentence, ...ids) => `${sentence.replace(/[.!?]\s*$/, '')}${cite(...ids)}.`;
 
@@ -24,7 +27,7 @@ export function templateNarrative(report) {
   if (report.totals.haircutPct >= 2) {
     out.push(
       withCite(
-        `Your wallet shows ${fact(w.mark).display} at CoinGecko prices, but only ${fact(w.sellable).display} can be sold right now within the ${fact(w.cap).display} slippage cap, a ${fact(w.haircut).display} haircut`,
+        `Your wallet shows ${fact(w.mark).display} at CoinGecko prices, but only ${fact(w.sellable).display} can be sold right now within the ${fact(w.cap).display} slippage cap, ${aOrAn(fact(w.haircut).display)} ${fact(w.haircut).display} haircut`,
         w.mark,
         w.sellable,
         w.cap,
@@ -78,6 +81,42 @@ export function templateNarrative(report) {
   return out.join(' ');
 }
 
+/** Brief for a before-you-buy check. Every figure comes from a cited fact. */
+export function templateCheckNarrative(report) {
+  const fact = (id) => report.facts.find((f) => f.id === id);
+  const t = report.tokens[0];
+  const ids = t.factIds;
+  const c = report.check.factIds;
+  const capId = report.walletFactIds.cap;
+  const out = [];
+  if (report.check.entryLossPct >= 0.5) {
+    out.push(withCite(`Spending ${fact(c.spend).display} on ${t.symbol} gets you ${fact(ids.balance).display}, worth ${fact(ids.mark).display} at the CoinGecko price, so ${fact(c.entryLoss).display} is lost on entry`, c.spend, ids.balance, ids.mark, c.entryLoss));
+  } else {
+    out.push(withCite(`Spending ${fact(c.spend).display} on ${t.symbol} gets you ${fact(ids.balance).display}, worth ${fact(ids.mark).display} at the CoinGecko price`, c.spend, ids.balance, ids.mark));
+  }
+  if (t.method === 'none') {
+    out.push(withCite(`Jupiter found no route to sell ${t.symbol} back for USDC, so right now you could not get out at all`, ids.sellable));
+  } else if (t.method === 'unavailable') {
+    out.push('The sell-back quote failed, so the exit could not be measured this time. Try again in a minute.');
+  } else {
+    const rt = report.check.roundTripLossPct;
+    if (rt != null && rt >= 2) {
+      out.push(withCite(`Selling it all straight back would return ${fact(ids.fullExit).display}, ${aOrAn(fact(c.roundTripLoss).display)} ${fact(c.roundTripLoss).display} round-trip loss`, ids.fullExit, c.roundTripLoss));
+    } else {
+      out.push(withCite(`Selling it all straight back would return ${fact(ids.fullExit).display}, so getting out at this size looks easy`, ids.fullExit));
+    }
+    if (ids.smallSaleLoss) {
+      out.push(withCite(`Even a small test sale loses ${fact(ids.smallSaleLoss).display}, more than the ${fact(capId).display} cap, so none of it sells back within it`, ids.smallSaleLoss, capId));
+    } else if (t.sellableSharePct != null && t.sellableSharePct < 95) {
+      out.push(withCite(`Without losing more than ${fact(capId).display} to slippage, you could sell back only ${fact(ids.sellable).display} of it`, capId, ids.sellable));
+    }
+  }
+  const risks = t.flags.filter((fl) => fl.severity !== 'info' && fl.code !== 'ILLIQUID' && fl.code !== 'NO_ROUTE').slice(0, 3);
+  for (const fl of risks) out.push(withCite(fl.detail, fl.factIds));
+  out.push('This was a read-only check: nothing was bought or signed.');
+  return out.join(' ');
+}
+
 const SYSTEM = `You are Sellable, an agent that tells a Solana wallet owner how much of their portfolio they could actually sell right now.
 Rules:
 - Use ONLY the facts provided. If something is not in the facts, do not say it.
@@ -108,6 +147,10 @@ function buildPrompt(report) {
 }
 
 export async function writeNarrative(report, { llm = null, log = () => {} } = {}) {
+  if (report.kind === 'check') {
+    const text = templateCheckNarrative(report);
+    return { text, author: 'template', grounding: validateNarrative(text, report.facts) };
+  }
   const template = templateNarrative(report);
   const templateCheck = validateNarrative(template, report.facts);
   if (!llm || !report.tokens.length) return { text: template, author: 'template', grounding: templateCheck };

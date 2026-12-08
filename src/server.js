@@ -3,7 +3,8 @@ import { readFile } from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import { ROOT } from './config.js';
-import { runAgent } from './agent/index.js';
+import { CHECK_LIMITS } from './agent/check.js';
+import { runAgent, runCheck } from './agent/index.js';
 import { stateStore, watchOnce } from './agent/watch.js';
 import { isSolanaAddress, pLimit } from './lib/util.js';
 import { alertToTelegramHtml } from './notify/telegram.js';
@@ -19,21 +20,25 @@ export function startServer({ cfg, clients, llm, telegram }) {
   const watchers = new Map(); // wallet -> { timer, intervalSec, lastRun, lastError }
   const queue = pLimit(1); // one scan at a time keeps us inside API rate limits
 
-  function scan(wallet, { refresh = false } = {}) {
-    const hit = cache.get(wallet);
+  // One cached, de-duplicated, queued job per key (a wallet address, or "check:<mint>:<usd>").
+  function runCached(key, job, { refresh = false } = {}) {
+    const hit = cache.get(key);
     if (!refresh && hit && Date.now() - hit.at < CACHE_MS) return Promise.resolve(hit.report);
-    if (inflight.has(wallet)) return inflight.get(wallet);
-    progress.set(wallet, ['Queued']);
-    const log = (line) => progress.get(wallet)?.push(String(line).trim());
-    const p = queue(() => runAgent(wallet, { cfg, clients, llm, log }))
+    if (inflight.has(key)) return inflight.get(key);
+    progress.set(key, ['Queued']);
+    const log = (line) => progress.get(key)?.push(String(line).trim());
+    const p = queue(() => job(log))
       .then((report) => {
-        cache.set(wallet, { at: Date.now(), report });
+        cache.set(key, { at: Date.now(), report });
         return report;
       })
-      .finally(() => inflight.delete(wallet));
-    inflight.set(wallet, p);
+      .finally(() => inflight.delete(key));
+    inflight.set(key, p);
     return p;
   }
+  const scan = (wallet, opts) => runCached(wallet, (log) => runAgent(wallet, { cfg, clients, llm, log }), opts);
+  const checkKey = (mint, usd) => `check:${mint}:${usd}`;
+  const check = (mint, usd, opts) => runCached(checkKey(mint, usd), (log) => runCheck(mint, { usd, cfg, clients, log }), opts);
 
   async function watchTick(wallet) {
     const wt = watchers.get(wallet);
@@ -77,9 +82,27 @@ export function startServer({ cfg, clients, llm, telegram }) {
           coingeckoTier: cfg.coingecko.tier,
           hasCoingeckoKey: Boolean(cfg.coingecko.apiKey),
           llm: llm ? llm.model : null,
+          checkLimits: CHECK_LIMITS,
           telegram: Boolean(telegram),
           watchIntervalSec: cfg.watch.intervalSec,
         });
+      }
+
+      // --- before-you-buy check ---
+      const mint = url.searchParams.get('mint')?.trim();
+      const usd = Number(url.searchParams.get('usd'));
+      const isCheck = url.pathname === '/api/check' || (mint && (url.pathname === '/api/progress' || url.pathname === '/api/report.md'));
+      if (isCheck) {
+        if (!isSolanaAddress(mint)) return send(res, 400, { error: 'Pass ?mint=<token address>' });
+        if (!(usd >= CHECK_LIMITS.minUsd && usd <= CHECK_LIMITS.maxUsd)) {
+          return send(res, 400, { error: `Pass ?usd= between ${CHECK_LIMITS.minUsd} and ${CHECK_LIMITS.maxUsd}` });
+        }
+        const key = checkKey(mint, usd);
+        if (url.pathname === '/api/check') return send(res, 200, await check(mint, usd, { refresh: url.searchParams.get('refresh') === '1' }));
+        if (url.pathname === '/api/progress') return send(res, 200, { running: inflight.has(key), lines: progress.get(key) ?? [] });
+        const report = cache.get(key)?.report ?? (await check(mint, usd));
+        res.setHeader('content-disposition', `attachment; filename="sellable-check-${mint.slice(0, 8)}.md"`);
+        return send(res, 200, renderMarkdown(report), 'text/markdown; charset=utf-8');
       }
 
       if (url.pathname.startsWith('/api/') && !isSolanaAddress(wallet)) {

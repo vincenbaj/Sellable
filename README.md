@@ -11,6 +11,8 @@ Sellable is an AI agent for Solana holders of long-tail tokens. Give it a wallet
 5. writes a short brief where **every figure cites the fact it came from**, and rejects any text (including LLM output) that uses a number it can't trace,
 6. keeps watching and alerts you (console, web UI, Telegram) when liquidity is pulled, a top holder sells, or your sellable value drops.
 
+It also checks **before you buy**: give it a token and an amount ("$500 of this") and it quotes the buy on Jupiter, then measures how much of what you'd receive you could sell straight back. That shows the round-trip loss and the same risk flags before you spend anything.
+
 > A brief reads like: *Your wallet shows $X at CoinGecko prices, but only $Y can be sold right now within the 5% slippage cap, a Z% haircut [F2, F3, F1, F4].* Each [F#] links to the figure's source.
 
 **Demo video:** _add your YouTube / Loom / X link here_
@@ -46,8 +48,9 @@ Other commands:
 ```bash
 npm run scan -- <WALLET> --facts    # also list every figure with its source
 npm run scan -- <WALLET> --json     # full machine-readable report
+npm run check -- <TOKEN> --usd 500  # before you buy: round trip on $500 of a token
 npm run watch -- <WALLET>           # rescan every 5 min and alert on changes
-npm test                            # 44 offline tests (parsers, sellable search, grounding, alerts, pipeline)
+npm test                            # 52 offline tests (parsers, sellable search, grounding, alerts, checks, pipeline)
 ```
 
 Keys:
@@ -95,9 +98,11 @@ wallet ──► Solana RPC: balances + mint state
        ──► brief (LLM or template) ──► grounding check ──► report / UI / alerts
 ```
 
-**Finding the sellable amount with few quotes.** Quote the full balance first. If the loss vs the CoinGecko mark is within the cap (default 5%), the whole position is sellable. Otherwise fit a constant-product curve (`loss = v / (D + v)`) to the quote to estimate depth `D`, jump to the size that should hit the cap, then bracket and refine (log-space bisection) until the bracket is within 20%. Liquid tokens need one quote; thin ones use up to `MAX_QUOTES_PER_TOKEN` (default 5). The reported number is the best *passing* quote, so it is a lower bound and never an extrapolation.
+**Finding the sellable amount with few quotes.** Quote the full balance first. If the loss vs the CoinGecko mark is within the cap (default 5%), the whole position is sellable. Otherwise quote a small test sale (about $10) to measure fixed costs: pool fees, Token-2022 transfer fees, and any gap between the CoinGecko price and the pool. If even that loses more than the cap, nothing is sellable within it, and Sellable says so with the measured loss. If not, it models the rest as price impact (`loss = floor + v / (D + v)`), fits depth `D` to the failing quote, jumps to the size that should hit the cap, then brackets and refines (log-space bisection) until the bracket is within 20%. Liquid tokens need one quote; thin ones use up to `MAX_QUOTES_PER_TOKEN` (default 5). The reported number is the best *passing* quote, so it is a lower bound and never an extrapolation.
 
 **Grounding.** Every number is a Fact with an ID, value, display string and source (`CoinGecko API` + endpoint + GeckoTerminal link, `Solana RPC` + slot + Solscan link, `Jupiter` + request + slot, or `Derived` + formula + input fact IDs). Before any text is shown, `validateNarrative` checks every sentence: each figure must appear in a fact *that sentence cites*. An LLM draft that fails is sent back once with the problems listed, then replaced by the template brief. If a quote request fails, that position is shown as "not quoted" and left out of the totals.
+
+**Check before you buy.** `GET /swap/v1/quote` from USDC into the token gives the exact amount you'd receive for your spend (falls back to the CoinGecko price if there's no buy route). That amount then goes through the same sell-back search, CoinGecko analysis and onchain mint checks as a wallet position. Reported as facts: spend, tokens received (Jupiter), value at the CoinGecko price, loss on entry, USDC back from selling it all, round-trip loss, and the sellable amount within the cap. Nothing is bought or signed.
 
 **Watch mode.** Each cycle saves a snapshot in `data/state/`. Changes since the last snapshot raise alerts:
 
@@ -124,7 +129,7 @@ src/
   config.js           .env loading (process.loadEnvFile)
   sources/            coingecko.js, solana.js, jupiter.js (plain fetch + parsers)
   core/               sellable.js (quote search), analyze.js (facts + flags), facts.js
-  agent/              scan.js, narrative.js, grounding.js, llm.js, watch.js
+  agent/              scan.js, check.js, narrative.js, grounding.js, llm.js, watch.js
   notify/telegram.js
   render.js           terminal + Markdown report
 web/index.html        single-page UI

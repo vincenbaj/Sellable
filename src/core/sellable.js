@@ -7,10 +7,12 @@
  * "Full-exit value" = USDC you'd receive selling everything in one go.
  *
  * Search strategy (few quotes, because routing APIs are rate-limited):
- *  1. Quote the full balance. If slippage <= cap, done.
- *  2. Otherwise fit a constant-product curve to the quote — slippage s = v / (D + v) —
- *     to estimate the depth D, solve for the size that hits the cap, and quote that.
- *  3. Bracket and refine (log-space bisection) until the bracket is within 20% or quotes run out.
+ *  1. Quote the full balance. If the loss is within the cap, done.
+ *  2. Quote a small test sale (~$10) to measure fixed costs: pool and transfer fees, and any gap
+ *     between the CoinGecko price and the pool. If even that loses more than the cap, nothing is sellable.
+ *  3. Model the remaining loss as price impact, loss(v) = floor + v / (D + v), fit the depth D to the
+ *     failing quote, solve for loss = cap, and quote that size.
+ *  4. Bracket and refine (log-space bisection) until the bracket is within 20% or quotes run out.
  * The sellable figure is always a real Jupiter quote that passed the cap (a lower bound).
  * CoinGecko's reported token-side liquidity gives the starting guess and a model estimate
  * we compare against what routing actually delivers.
@@ -76,23 +78,41 @@ export async function measureSellability({ rawAmount, decimals, priceUsd, capPct
   const full = await run(1);
   let lo = passes(full) ? full : null; // largest size known to pass
   let hi = lo ? null : full; // smallest size known to fail
+  let probe = null;
+  let feeFloorPct = null;
 
   if (!lo && full) {
-    const startDepth = (full.routed && depthFromQuote(full.inUsd, full.slippagePct)) || modelDepthUsd || null;
-    let f = startDepth ? cpmmMaxSellUsd(capPct, startDepth) / markUsd : 0.1;
+    // 1. A small test sale (about $10, at most 2% of the position) measures the fixed costs:
+    //    pool fees, transfer fees, and any gap between the CoinGecko price and the pool price.
+    const probeFraction = Math.min(0.02, Math.max(1e-4, 10 / markUsd));
+    probe = await run(probeFraction);
+    if (probe?.routed) feeFloorPct = Math.max(0, probe.slippagePct);
+    if (passes(probe)) lo = probe;
+    else if (probe && probe.fraction < hi.fraction) hi = probe;
 
-    for (let i = 1; i < maxQuotes; i++) {
+    // 2. Only if the small sale passes is there anything to search for. Model the rest as price impact:
+    //    loss(v) = floor + v / (D + v); fit D to the failing quote, solve for loss = cap.
+    const fitDepth = (r) => {
+      const impact = r.slippagePct - (feeFloorPct ?? 0);
+      return r.routed ? depthFromQuote(r.inUsd, impact) : null;
+    };
+    const targetImpact = capPct - (feeFloorPct ?? 0);
+    const guess = (r) => {
+      const d = fitDepth(r) || modelDepthUsd;
+      return d && targetImpact > 0 ? cpmmMaxSellUsd(targetImpact, d) / markUsd : NaN;
+    };
+    let f = guess(hi);
+
+    for (let i = quotes.length; lo && i < maxQuotes; i++) {
       const upper = hi.fraction;
-      const lower = lo ? lo.fraction : 0;
-      if (!(f > lower && f < upper * 0.98)) f = lo ? Math.sqrt(lower * upper) : upper / 4;
-      if (!(f > 0)) break;
+      const lower = lo.fraction;
+      if (upper / lower < 1.2) break;
+      if (!(f > lower * 1.05 && f < upper * 0.95)) f = Math.sqrt(lower * upper); // log-space bisection
       const r = await run(f);
       if (!r) break;
       if (passes(r)) lo = r;
       else hi = r;
-      if (lo && hi.fraction / lo.fraction < 1.2) break;
-      const d = r.routed ? depthFromQuote(r.inUsd, r.slippagePct) : null;
-      f = d ? cpmmMaxSellUsd(capPct, d) / markUsd : NaN;
+      f = guess(passes(r) ? hi : r);
     }
   }
 
@@ -112,6 +132,8 @@ export async function measureSellability({ rawAmount, decimals, priceUsd, capPct
     fullExitSlippagePct: full?.routed ? full.slippagePct : null,
     fullQuote: full,
     smallestFailingFraction: hi ? hi.fraction : null,
+    probeQuote: probe,
+    feeFloorPct,
     observedDepthUsd,
     modelDepthUsd,
     modelSellableUsd: modelSellUsd != null ? cpmmOutUsd(modelSellUsd, modelDepthUsd) : null,
@@ -136,6 +158,8 @@ export function unavailableSellability({ rawAmount, decimals, priceUsd, capPct, 
     fullExitSlippagePct: null,
     fullQuote: null,
     smallestFailingFraction: null,
+    probeQuote: null,
+    feeFloorPct: null,
     observedDepthUsd: null,
     modelDepthUsd: null,
     modelSellableUsd: null,
@@ -161,6 +185,8 @@ export function parSellability({ rawAmount, decimals, priceUsd, capPct }) {
     fullExitSlippagePct: 0,
     fullQuote: null,
     smallestFailingFraction: null,
+    probeQuote: null,
+    feeFloorPct: null,
     observedDepthUsd: null,
     modelDepthUsd: null,
     modelSellableUsd: null,

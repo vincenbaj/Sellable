@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadConfig } from './config.js';
-import { createClients, createLlm, runAgent } from './agent/index.js';
+import { createClients, createLlm, runAgent, runCheck } from './agent/index.js';
 import { stateStore, watchOnce } from './agent/watch.js';
 import { isSolanaAddress, sleep } from './lib/util.js';
 import { alertToTelegramHtml, createTelegram } from './notify/telegram.js';
@@ -22,6 +22,8 @@ Usage
       --no-llm                           Skip the LLM; use the template brief
       --cap <pct>                        Slippage cap (default from .env, 5)
       --min <usd>                        Smallest position to analyse (default from .env, 5)
+  node src/cli.js check <token> --usd 500
+                                         Before you buy: what you'd get back selling straight away
   node src/cli.js watch <wallet>         Rescan on an interval and alert on changes
       --interval <sec>                   Default from .env (300)
   node src/cli.js serve                  Web UI + JSON API (http://127.0.0.1:8787)
@@ -38,6 +40,7 @@ const { positionals, values } = parseArgs({
     'no-llm': { type: 'boolean' },
     cap: { type: 'string' },
     min: { type: 'string' },
+    usd: { type: 'string' },
     interval: { type: 'string' },
     port: { type: 'string' },
     help: { type: 'boolean', short: 'h' },
@@ -68,7 +71,8 @@ async function saveReport(report) {
   const dir = path.join(cfg.dataDir, 'reports');
   await mkdir(dir, { recursive: true });
   const stamp = report.generatedAt.replace(/[:.]/g, '-');
-  const base = path.join(dir, `${report.wallet.slice(0, 8)}-${stamp}`);
+  const name = report.kind === 'check' ? `check-${report.mint.slice(0, 8)}-${report.check.spendUsd}usd` : report.wallet.slice(0, 8);
+  const base = path.join(dir, `${name}-${stamp}`);
   await writeFile(`${base}.md`, renderMarkdown(report));
   await writeFile(`${base}.json`, JSON.stringify(report, null, 2));
   return `${base}.md`;
@@ -139,6 +143,28 @@ async function main() {
     requireSetup();
     const clients = createClients(cfg);
     const report = await runAgent(wallet, { cfg, clients, llm, log });
+    if (values.json) {
+      console.log(JSON.stringify(report, null, 2));
+      return;
+    }
+    console.log(renderTerminal(report, { showFacts: values.facts }));
+    const file = await saveReport(report);
+    console.log(`\n  Report with every fact and source: ${path.relative(process.cwd(), file)}`);
+    return;
+  }
+
+  if (cmd === 'check') {
+    if (!cfg.coingecko.apiKey) {
+      console.error('Missing COINGECKO_API_KEY. Copy .env.example to .env and add your key (see README).');
+      process.exit(1);
+    }
+    const mint = wallet; // first positional: the token address
+    const usd = Number(values.usd ?? 100);
+    if (!isSolanaAddress(mint)) {
+      console.error('Pass a token address, e.g. node src/cli.js check <token> --usd 500');
+      process.exit(1);
+    }
+    const report = await runCheck(mint, { usd, cfg, clients: createClients(cfg), log });
     if (values.json) {
       console.log(JSON.stringify(report, null, 2));
       return;

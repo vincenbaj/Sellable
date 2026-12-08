@@ -9,6 +9,7 @@
   "scripts": {
     "doctor": "node src/cli.js doctor",
     "scan": "node src/cli.js scan",
+    "check": "node src/cli.js check",
     "watch": "node src/cli.js watch",
     "start": "node src/cli.js serve",
     "test": "node --test"

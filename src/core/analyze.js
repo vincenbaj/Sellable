@@ -44,7 +44,7 @@ const jupSource = (q) => ({
 const isYes = (v) => v === true || v === 'yes';
 
 export function analyzeToken(ctx) {
-  const { wallet, holding, price, token, pools, info, holders, mintState, sell, facts, capFact, cfg, errors = [], now = Date.now() } = ctx;
+  const { wallet, holding, price, token, pools, info, holders, mintState, sell, facts, capFact, cfg, errors = [], now = Date.now(), balanceSpec = null } = ctx;
   const mint = holding.mint;
   const t = token?.data ?? null;
   const i = info?.data ?? null;
@@ -61,17 +61,20 @@ export function analyzeToken(ctx) {
 
   // --- position ---
   add('balance', {
-    label: `${symbol} balance in wallet`,
+    label: balanceSpec ? balanceSpec.label(symbol) : `${symbol} balance in wallet`,
     value: holding.uiAmount,
     display: `${fmtAmount(holding.uiAmount)} ${symbol}`,
     unit: symbol,
-    source: {
-      provider: 'Solana RPC',
-      endpoint: holding.native ? 'getBalance + getTokenAccountsByOwner (jsonParsed)' : 'getTokenAccountsByOwner (jsonParsed)',
-      url: solscanAccount(wallet),
-      fetchedAt: holding.fetchedAt,
-      slot: holding.slot,
-    },
+    inputs: balanceSpec?.inputs ?? [],
+    source: balanceSpec
+      ? balanceSpec.source
+      : {
+          provider: 'Solana RPC',
+          endpoint: holding.native ? 'getBalance + getTokenAccountsByOwner (jsonParsed)' : 'getTokenAccountsByOwner (jsonParsed)',
+          url: solscanAccount(wallet),
+          fetchedAt: holding.fetchedAt,
+          slot: holding.slot,
+        },
   });
   add('price', {
     label: `${symbol} price (CoinGecko onchain)`,
@@ -116,6 +119,15 @@ export function analyzeToken(ctx) {
       unit: 'USD',
       source: sell.fullQuote?.routed ? jupSource(sell.fullQuote) : derived('Jupiter found no route for the whole balance'),
     });
+    if (sell.sellableUsd === 0 && sell.probeQuote?.routed && sell.probeQuote.slippagePct > cap) {
+      add('smallSaleLoss', {
+        label: `${symbol} loss on a small test sale`,
+        value: sell.probeQuote.slippagePct,
+        display: fmtPct(sell.probeQuote.slippagePct),
+        unit: '%',
+        source: jupSource(sell.probeQuote),
+      });
+    }
     if (sell.fullExitSlippagePct != null) {
       add('fullExitLoss', {
         label: `${symbol} loss vs mark selling the whole balance at once`,
@@ -351,6 +363,14 @@ export function analyzeToken(ctx) {
   // --- flags ---
   if (sell.method === 'none') {
     flag('NO_ROUTE', 'high', 'No sell route', `Jupiter found no route to sell ${symbol} for USDC.`, [f.sellable]);
+  } else if (sell.method === 'jupiter' && f.smallSaleLoss) {
+    flag(
+      'ILLIQUID',
+      'high',
+      'Unsellable within the cap',
+      `Even a small test sale of ${symbol} loses ${f.smallSaleLoss.display} to fees and slippage, more than the ${capFact?.display ?? `${cap}%`} cap.`,
+      [f.smallSaleLoss, capFact, f.sellable],
+    );
   } else if (sell.method === 'jupiter' && sharePct < THRESHOLDS.illiquidSharePct) {
     flag(
       'ILLIQUID',

@@ -51,53 +51,7 @@ export async function scanWallet(wallet, { clients, cfg, log = () => {}, now = D
   // 4. Per position: CoinGecko onchain data + Jupiter quotes.
   log(`Analysing ${selected.length} positions`);
   const limit = pLimit(3);
-  const gathered = await Promise.all(
-    selected.map((s) =>
-      limit(async () => {
-        const mint = s.holding.mint;
-        const tokenErrors = [];
-        const [token, pools, info, holders] = await Promise.all([
-          settle(coingecko.token(mint)),
-          settle(coingecko.pools(mint)),
-          settle(coingecko.tokenInfo(mint)),
-          coingecko.supportsHolders
-            ? settle(coingecko.topHolders(mint, cfg.analysis.topHolders))
-            : Promise.resolve({ ok: false, e: new Error('top holders need a CoinGecko Analyst key') }),
-        ]);
-        for (const [name, r] of Object.entries({ token, pools, info, holders })) {
-          if (!r.ok) tokenErrors.push(`CoinGecko ${name}: ${r.e.message}`);
-        }
-        const base = { rawAmount: s.holding.rawAmount, decimals: s.holding.decimals, priceUsd: s.price.priceUsd, capPct: cap };
-        let sell;
-        if (mint === USDC) {
-          sell = parSellability(base);
-        } else {
-          try {
-            sell = await measureSellability({
-              ...base,
-              maxQuotes: cfg.analysis.maxQuotesPerToken,
-              modelDepthUsd: (token.ok ? token.v.data.totalReserveUsd : null) ?? s.price.totalReserveUsd ?? null,
-              quoteFn: (amount) => jupiter.quote({ inputMint: mint, amount: amount.toString() }),
-            });
-          } catch (err) {
-            tokenErrors.push(`Jupiter: ${err.message}`);
-            sell = unavailableSellability({ ...base, reason: err.message });
-          }
-        }
-        const sym = s.holding.native ? 'SOL' : token.ok ? token.v.data.symbol : shortAddr(mint);
-        log(`  ${sym}: mark ${fmtUsd(sell.markUsd)}, sellable ${sell.sellableUsd == null ? 'not quoted' : fmtUsd(sell.sellableUsd)}`);
-        return {
-          s,
-          token: token.ok ? token.v : null,
-          pools: pools.ok ? pools.v : null,
-          info: info.ok ? info.v : null,
-          holders: holders.ok ? holders.v : null,
-          sell,
-          tokenErrors,
-        };
-      }),
-    ),
-  );
+  const gathered = await Promise.all(selected.map((s) => limit(() => gatherPosition({ s, clients, cfg, log }))));
 
   // 5. Facts in a stable order: wallet totals first, then positions by mark value.
   const facts = new FactRegistry();
@@ -221,6 +175,56 @@ export async function scanWallet(wallet, { clients, cfg, log = () => {}, now = D
     errors,
     links: { solscan: solscanAccount(wallet) },
     attribution: ATTRIBUTION,
+  };
+}
+
+/**
+ * Everything Sellable needs for one position: CoinGecko token data, pools, info and holders,
+ * plus Jupiter sell quotes. Used by wallet scans and by the before-you-buy check.
+ * `s` is { holding, price } where holding has mint, rawAmount, decimals.
+ */
+export async function gatherPosition({ s, clients, cfg, log = () => {} }) {
+  const { coingecko, jupiter } = clients;
+  const mint = s.holding.mint;
+  const tokenErrors = [];
+  const [token, pools, info, holders] = await Promise.all([
+    settle(coingecko.token(mint)),
+    settle(coingecko.pools(mint)),
+    settle(coingecko.tokenInfo(mint)),
+    coingecko.supportsHolders
+      ? settle(coingecko.topHolders(mint, cfg.analysis.topHolders))
+      : Promise.resolve({ ok: false, e: new Error('top holders need a CoinGecko Analyst key') }),
+  ]);
+  for (const [name, r] of Object.entries({ token, pools, info, holders })) {
+    if (!r.ok) tokenErrors.push(`CoinGecko ${name}: ${r.e.message}`);
+  }
+  const base = { rawAmount: s.holding.rawAmount, decimals: s.holding.decimals, priceUsd: s.price.priceUsd, capPct: cfg.analysis.slippageCapPct };
+  let sell;
+  if (mint === USDC) {
+    sell = parSellability(base);
+  } else {
+    try {
+      sell = await measureSellability({
+        ...base,
+        maxQuotes: cfg.analysis.maxQuotesPerToken,
+        modelDepthUsd: (token.ok ? token.v.data.totalReserveUsd : null) ?? s.price.totalReserveUsd ?? null,
+        quoteFn: (amount) => jupiter.quote({ inputMint: mint, amount: amount.toString() }),
+      });
+    } catch (err) {
+      tokenErrors.push(`Jupiter: ${err.message}`);
+      sell = unavailableSellability({ ...base, reason: err.message });
+    }
+  }
+  const sym = s.holding.native ? 'SOL' : token.ok ? token.v.data.symbol : shortAddr(mint);
+  log(`  ${sym}: mark ${fmtUsd(sell.markUsd)}, sellable ${sell.sellableUsd == null ? 'not quoted' : fmtUsd(sell.sellableUsd)}`);
+  return {
+    s,
+    token: token.ok ? token.v : null,
+    pools: pools.ok ? pools.v : null,
+    info: info.ok ? info.v : null,
+    holders: holders.ok ? holders.v : null,
+    sell,
+    tokenErrors,
   };
 }
 

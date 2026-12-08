@@ -57,3 +57,26 @@ test('cap below the fee floor: nothing passes, sellable is zero (not invented)',
   assert.equal(r.sellableUsd, 0);
   assert.equal(r.method, 'jupiter');
 });
+
+test('high fixed costs (3% fees, like a transfer-fee token): still finds the sellable size', async () => {
+  const depth = 2_000;
+  const fee = 3;
+  const quoteFn = cpmmQuoter({ priceUsd: 1, decimals: DEC, depthUsd: depth, feePct: fee });
+  const r = await measureSellability({ rawAmount: rawFor(400), decimals: DEC, priceUsd: 1, capPct: 5, quoteFn, maxQuotes: 5, modelDepthUsd: depth });
+  assert.ok(quoteFn.calls() <= 5);
+  assert.ok(r.feeFloorPct > 2.9 && r.feeFloorPct < 3.5, `fee floor ${r.feeFloorPct}`);
+  // true max: 1 - (1-f)·D/(D + v(1-f)) = 5%
+  const f = fee / 100;
+  const trueMax = (depth * ((1 - f) / 0.95 - 1)) / (1 - f);
+  assert.ok(r.sellableQuote, 'found a passing size');
+  assert.ok(r.sellableQuote.slippagePct <= 5);
+  assert.ok(r.sellableQuote.inUsd <= trueMax * 1.0001 && r.sellableQuote.inUsd >= trueMax * 0.75, `got ${r.sellableQuote.inUsd}, max ${trueMax}`);
+});
+
+test('fees above the cap: the small test sale fails, so nothing is sellable and we say why', async () => {
+  const quoteFn = cpmmQuoter({ priceUsd: 1, decimals: DEC, depthUsd: 5_000, feePct: 7 });
+  const r = await measureSellability({ rawAmount: rawFor(400), decimals: DEC, priceUsd: 1, capPct: 5, quoteFn, maxQuotes: 5 });
+  assert.equal(r.sellableUsd, 0);
+  assert.ok(r.probeQuote.routed && r.probeQuote.slippagePct > 5);
+  assert.equal(quoteFn.calls(), 2, 'full + test sale, no wasted quotes');
+});

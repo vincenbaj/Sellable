@@ -44,6 +44,14 @@
   button.quiet, .btn.quiet { background: transparent; color: var(--ink); padding: 9px 14px; font-size: 15px; }
   button:disabled { opacity: .5; cursor: progress; }
   .hint { font-size: 14px; color: var(--steel); margin-top: 10px; }
+  .tabs { display: flex; gap: 0; margin: 0 0 14px; border-bottom: 1.5px solid var(--rule); }
+  .tabs button { all: unset; cursor: pointer; padding: 10px 2px; margin-right: 26px; font-weight: 650; font-size: 16px; color: var(--steel); border-bottom: 3px solid transparent; margin-bottom: -1.5px; }
+  .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+  .tabs button:focus-visible { outline: 3px solid var(--jade); outline-offset: 2px; }
+  form.ask input.usd { flex: 0 1 150px; }
+  .usdwrap { position: relative; display: flex; flex: 0 1 160px; }
+  .usdwrap span { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--steel); }
+  .usdwrap input { padding-left: 28px !important; width: 100%; }
 
   .progress { margin: 26px 0 0; font-size: 15px; color: var(--steel); }
   .progress li { list-style: none; padding: 2px 0; }
@@ -165,12 +173,23 @@
   <section class="intro">
     <h1>Your wallet shows what your tokens are worth. This shows what you could actually sell them for.</h1>
     <p>Paste any Solana wallet. Sellable prices every token with CoinGecko, asks Jupiter for real sell quotes, and checks liquidity, holders and mint settings onchain. Every number links to where it came from.</p>
-    <form class="ask" id="ask">
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" id="tabWallet" aria-selected="true" aria-controls="ask">Check a wallet</button>
+      <button type="button" role="tab" id="tabCheck" aria-selected="false" aria-controls="askCheck">Check before you buy</button>
+    </div>
+    <form class="ask" id="ask" role="tabpanel">
       <label for="wallet" hidden>Solana wallet address</label>
       <input id="wallet" name="wallet" placeholder="Solana wallet address" autocomplete="off" spellcheck="false" required>
       <button id="go" type="submit">Check wallet</button>
     </form>
-    <div class="hint">Read-only. Nothing is signed and no keys are needed. A scan takes 20–60 seconds because every sell size is a live quote.</div>
+    <form class="ask" id="askCheck" role="tabpanel" hidden>
+      <label for="mint" hidden>Token address</label>
+      <input id="mint" name="mint" placeholder="Token address (mint)" autocomplete="off" spellcheck="false" required>
+      <label for="usd" hidden>Amount in US dollars</label>
+      <span class="usdwrap"><span>$</span><input id="usd" class="usd" name="usd" type="number" min="1" max="1000000" step="1" value="500" required></span>
+      <button id="goCheck" type="submit">Check exit</button>
+    </form>
+    <div class="hint" id="hint">Read-only. Nothing is signed and no keys are needed. A scan takes 20–60 seconds because every sell size is a live quote.</div>
     <div class="progress" id="progress" hidden><ul></ul></div>
     <div class="error" id="error" hidden></div>
   </section>
@@ -178,7 +197,7 @@
   <main id="result" hidden>
     <section class="verdict" aria-live="polite">
       <div>
-        <div class="k">Your wallet says</div>
+        <div class="k" id="saysLabel">Your wallet says</div>
         <div class="says" id="says"></div>
         <div class="sub muted" id="saysSub"></div>
       </div>
@@ -190,12 +209,12 @@
     </section>
     <div class="wallbar" id="wallbar" role="img"></div>
     <div class="legend">
-      <span><i class="sw fill"></i>Sellable now</span>
-      <span><i class="sw gap"></i>Lost to slippage if you tried</span>
-      <span><i class="sw unq"></i>Not quoted</span>
+      <span><i class="sw fill"></i><span id="legFill">Sellable now</span></span>
+      <span><i class="sw gap"></i><span id="legGap">Lost to slippage if you tried</span></span>
+      <span id="legUnq"><i class="sw unq"></i>Not quoted</span>
     </div>
 
-    <h2>Positions</h2>
+    <h2 id="posTitle">Positions</h2>
     <p class="lede" id="posLede"></p>
     <div class="rows" id="rows"></div>
 
@@ -204,6 +223,7 @@
     <p class="brief" id="brief"></p>
     <div class="ground" id="ground"></div>
 
+    <section id="watchSection">
     <h2>Watch this wallet</h2>
     <p class="lede">Sellable rescans on a timer and alerts you when liquidity is pulled, a top holder sells, the sellable value drops, or a new risk appears<span id="tgNote"></span>.</p>
     <div class="watchbar">
@@ -211,6 +231,7 @@
       <span class="muted" id="watchState"></span>
     </div>
     <ul class="alerts" id="alerts"></ul>
+    </section>
 
     <h2>Facts</h2>
     <p class="lede">Every figure on this page, with its source. Derived figures show their formula and the facts they use.</p>
@@ -259,40 +280,63 @@ fetch('/api/config').then((r) => r.json()).then((c) => {
   $('tgNote').textContent = c.telegram ? ', and sends each alert to your Telegram' : '';
 }).catch(() => {});
 
+function setTab(which) {
+  const check = which === 'check';
+  $('tabWallet').setAttribute('aria-selected', String(!check));
+  $('tabCheck').setAttribute('aria-selected', String(check));
+  $('ask').hidden = check;
+  $('askCheck').hidden = !check;
+  $('hint').textContent = check
+    ? 'Read-only. Sellable quotes the buy on Jupiter, then measures how much of what you would receive you could sell straight back. Nothing is bought.'
+    : 'Read-only. Nothing is signed and no keys are needed. A scan takes 20–60 seconds because every sell size is a live quote.';
+}
+$('tabWallet').addEventListener('click', () => setTab('wallet'));
+$('tabCheck').addEventListener('click', () => setTab('check'));
+
 $('ask').addEventListener('submit', (e) => {
   e.preventDefault();
   const w = $('wallet').value.trim();
-  if (w) run(w, false);
+  if (w) run({ kind: 'wallet', wallet: w });
+});
+$('askCheck').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const mint = $('mint').value.trim();
+  const usd = Math.round(Number($('usd').value));
+  if (mint && usd > 0) run({ kind: 'check', mint, usd });
 });
 
-async function run(wallet, refresh) {
+async function run(job, refresh = false) {
+  const isCheck = job.kind === 'check';
+  const btn = isCheck ? $('goCheck') : $('go');
+  const label = btn.textContent;
+  const qs = isCheck ? `mint=${encodeURIComponent(job.mint)}&usd=${job.usd}` : `wallet=${encodeURIComponent(job.wallet)}`;
   $('error').hidden = true;
-  $('go').disabled = true;
-  $('go').textContent = 'Checking…';
+  btn.disabled = true;
+  btn.textContent = 'Checking…';
   $('progress').hidden = false;
   const list = $('progress').querySelector('ul');
   list.innerHTML = '<li>Starting</li>';
   const poll = setInterval(async () => {
     try {
-      const p = await (await fetch(`/api/progress?wallet=${encodeURIComponent(wallet)}`)).json();
+      const p = await (await fetch(`/api/progress?${qs}`)).json();
       list.innerHTML = p.lines.slice(-6).map((l) => `<li>${esc(l)}</li>`).join('');
     } catch {}
   }, 900);
   try {
-    const res = await fetch(`/api/scan?wallet=${encodeURIComponent(wallet)}${refresh ? '&refresh=1' : ''}`);
+    const res = await fetch(`/api/${isCheck ? 'check' : 'scan'}?${qs}${refresh ? '&refresh=1' : ''}`);
     const body = await res.json();
-    if (!res.ok) throw new Error(body.error || `Scan failed (${res.status})`);
+    if (!res.ok) throw new Error(body.error || `Request failed (${res.status})`);
     report = body;
-    history.replaceState(null, '', `?wallet=${encodeURIComponent(wallet)}`);
+    history.replaceState(null, '', `?${qs}`);
     render();
   } catch (err) {
-    $('error').textContent = `Couldn't check this wallet: ${err.message}`;
+    $('error').textContent = isCheck ? `Couldn't check this token: ${err.message}` : `Couldn't check this wallet: ${err.message}`;
     $('error').hidden = false;
   } finally {
     clearInterval(poll);
     $('progress').hidden = true;
-    $('go').disabled = false;
-    $('go').textContent = 'Check wallet';
+    btn.disabled = false;
+    btn.textContent = label;
   }
 }
 
@@ -301,12 +345,74 @@ function citeHtml(text) {
     ids.split(/\s*,\s*/).map((id) => `<button type="button" class="cite" data-fact="${id}" aria-label="Show source for fact ${id}">${id}</button>`).join(''));
 }
 
+function setWalletLabels() {
+  $('saysLabel').textContent = 'Your wallet says';
+  $('getsLabel').textContent = 'You could get right now';
+  $('legFill').textContent = 'Sellable now';
+  $('legGap').textContent = 'Lost to slippage if you tried';
+  $('legUnq').hidden = false;
+  $('posTitle').textContent = 'Positions';
+  $('watchSection').hidden = false;
+}
+
+function renderCheck() {
+  const r = report;
+  const F = (id) => factsById.get(id);
+  const t = r.tokens[0];
+  const ids = t.factIds;
+  const c = r.check.factIds;
+  const cite = (id) => (id ? `<button type="button" class="cite" data-fact="${id}">${id}</button>` : '');
+  $('saysLabel').textContent = `You'd spend on ${t.symbol}`;
+  $('says').textContent = F(c.spend).display;
+  $('saysSub').innerHTML = `You'd receive ${esc(F(ids.balance).display)} ${cite(ids.balance)}, worth ${esc(F(ids.mark).display)} at the CoinGecko price ${cite(ids.mark)}`;
+  $('getsLabel').textContent = 'Back in USDC if you sold it all straight away';
+  if (t.method === 'none') {
+    $('gets').textContent = 'No route';
+    $('gets').classList.add('bad');
+    $('getsSub').innerHTML = `Jupiter can't sell ${esc(t.symbol)} back for USDC right now ${cite(ids.sellable)}`;
+  } else if (t.method === 'unavailable') {
+    $('gets').textContent = 'Not quoted';
+    $('gets').classList.add('bad');
+    $('getsSub').textContent = 'The sell-back quote failed. Try again in a minute.';
+  } else {
+    $('gets').textContent = F(ids.fullExit).display;
+    $('gets').classList.toggle('bad', r.check.roundTripLossPct >= 20);
+    $('getsSub').innerHTML = `${esc(F(c.roundTripLoss).display)} round-trip loss ${cite(c.roundTripLoss)}, of which ${esc(F(c.entryLoss).display)} on entry ${cite(c.entryLoss)}<br><span class="muted">Within ${esc(F(r.walletFactIds.cap).display)} slippage you could sell back ${esc(F(ids.sellable).display)} ${cite(ids.sellable)}</span>`;
+  }
+  const back = t.method === 'jupiter' ? Math.max(0, Math.min(1, t.fullExitUsd / r.check.spendUsd)) : 0;
+  $('wallbar').innerHTML = `<div class="seg" style="flex:1"><div class="fill" style="flex:${back}"></div><div class="gap" style="flex:${1 - back}"></div></div>`;
+  $('wallbar').setAttribute('aria-label', `${Math.round(back * 100)}% of the amount spent comes back if sold straight away`);
+  $('legFill').textContent = 'Back in USDC';
+  $('legGap').textContent = 'Lost on the round trip';
+  $('legUnq').hidden = true;
+  $('posTitle').textContent = 'Sell quotes and risks';
+  $('posLede').textContent = 'Each dot is a live Jupiter sell quote for part of what you would receive. Flags come from CoinGecko onchain data and the mint onchain.';
+  $('rows').innerHTML = rowHtml(t);
+  $('rows').querySelector('.row')?.classList.add('open');
+  $('rows').querySelector('.row > button.head')?.setAttribute('aria-expanded', 'true');
+  requestAnimationFrame(() => {
+    document.querySelectorAll('.bar[data-share]').forEach((b) => {
+      const s = Number(b.dataset.share);
+      b.children[0].style.flexGrow = s;
+      b.children[1].style.flexGrow = 1 - s;
+    });
+  });
+  $('watchSection').hidden = true;
+}
+
 function render() {
   const r = report;
   factsById = new Map(r.facts.map((f) => [f.id, f]));
   const F = (id) => factsById.get(id);
   const w = r.walletFactIds;
   $('result').hidden = false;
+  if (r.kind === 'check') {
+    renderCheck();
+    renderBriefAndFacts();
+    $('download').href = `/api/report.md?mint=${encodeURIComponent(r.mint)}&usd=${r.check.spendUsd}`;
+    return;
+  }
+  setWalletLabels();
 
   if (!r.tokens.length) {
     $('says').textContent = '$0';
@@ -352,6 +458,13 @@ function render() {
     });
   });
 
+  renderBriefAndFacts();
+  $('download').href = `/api/report.md?wallet=${encodeURIComponent(r.wallet)}`;
+  refreshAlerts();
+}
+
+function renderBriefAndFacts() {
+  const r = report;
   const n = r.narrative;
   $('brief').innerHTML = citeHtml(n?.text || '');
   $('ground').innerHTML = n?.grounding?.ok
@@ -366,8 +479,6 @@ function render() {
     return `<tr id="fact-${f.id}"><td class="id">${f.id}</td><td>${esc(f.label)}</td><td class="val">${esc(f.display)}</td><td class="src">${src}</td></tr>`;
   }).join('');
   $('factsSummary').textContent = `Show all ${r.facts.length} facts`;
-  $('download').href = `/api/report.md?wallet=${encodeURIComponent(r.wallet)}`;
-  refreshAlerts();
 }
 
 function rowHtml(t) {
@@ -430,7 +541,7 @@ function curveSvg(t) {
       <line x1="${L}" y1="${H - B}" x2="${W - R}" y2="${H - B}" stroke="var(--ink)"/>
       <line x1="${L}" y1="${T}" x2="${L}" y2="${H - B}" stroke="var(--ink)"/>
       <line x1="${L}" y1="${y(cap)}" x2="${W - R}" y2="${y(cap)}" stroke="var(--rasp)" stroke-dasharray="4 4"/>
-      <text x="${W - R}" y="${y(cap) - 5}" text-anchor="end">${cap}% cap</text>
+      <text x="${L + 6}" y="${y(cap) - 5}">${cap}% cap</text>
       <text x="${L - 6}" y="${T + 8}" text-anchor="end">${maxY.toFixed(0)}%</text>
       <text x="${L - 6}" y="${H - B}" text-anchor="end">0%</text>
       <text x="${L}" y="${H - 8}">${Number((lo * 100).toPrecision(2))}%</text>
@@ -488,10 +599,15 @@ async function refreshAlerts() {
   } catch {}
 }
 
-const initial = new URLSearchParams(location.search).get('wallet');
-if (initial) {
-  $('wallet').value = initial;
-  run(initial, false);
+const params = new URLSearchParams(location.search);
+if (params.get('mint')) {
+  setTab('check');
+  $('mint').value = params.get('mint');
+  if (params.get('usd')) $('usd').value = params.get('usd');
+  run({ kind: 'check', mint: params.get('mint'), usd: Math.round(Number($('usd').value)) || 500 });
+} else if (params.get('wallet')) {
+  $('wallet').value = params.get('wallet');
+  run({ kind: 'wallet', wallet: params.get('wallet') });
 }
 </script>
 </body>

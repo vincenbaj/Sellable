@@ -1,4 +1,4 @@
-// Text renderings of a report: terminal and a Markdown memo you can share.
+// Text renderings of a report (wallet scan or before-you-buy check): terminal and a Markdown memo.
 import { fmtPct, fmtUsd, shortAddr } from './lib/util.js';
 
 const useColor = process.stdout.isTTY && !process.env.NO_COLOR;
@@ -23,8 +23,79 @@ function wrap(text, width = 96, indent = '  ') {
 }
 
 const sevColor = (sev) => (sev === 'high' ? c.red : sev === 'medium' ? c.yellow : c.dim);
+const lossColor = (pct) => (pct == null ? c.dim : pct >= 20 ? c.red : pct >= 5 ? c.yellow : c.green);
+
+export function attributionLine() {
+  return 'Data provided by CoinGecko (https://www.coingecko.com) · On-chain data provided by GeckoTerminal (https://www.geckoterminal.com) · Sell quotes by Jupiter · Balances from Solana RPC';
+}
+
+// Shared lower half: why, brief, facts, warnings, attribution.
+function tailLines(report, { showFacts }) {
+  const out = [];
+  const flagged = report.tokens.filter((t) => t.flags.some((f) => f.severity !== 'info'));
+  if (flagged.length) {
+    out.push(c.bold('  Why'));
+    for (const t of flagged) {
+      for (const f of t.flags.filter((x) => x.severity !== 'info')) {
+        out.push(`  ${sevColor(f.severity)('●')} ${c.bold(t.symbol)} ${f.title}: ${f.detail} ${c.dim(`[${f.factIds.join(', ')}]`)}`);
+      }
+    }
+    out.push('');
+  }
+  const n = report.narrative;
+  if (n) {
+    const badge = n.grounding?.ok ? c.green(`grounding ✓ ${n.grounding.figuresChecked} figures traced to cited facts`) : c.red('grounding check failed');
+    out.push(`${c.bold('  Brief')} ${c.dim(`(${n.author})`)} ${badge}`);
+    out.push(wrap(n.text));
+    out.push('');
+  }
+  if (showFacts) {
+    out.push(c.bold('  Facts'));
+    for (const f of report.facts) {
+      const src =
+        f.source?.provider === 'Derived'
+          ? `Derived: ${f.source.formula}${f.inputs?.length ? ` from ${f.inputs.join(', ')}` : ''}`
+          : `${f.source?.provider ?? ''} ${f.source?.endpoint ?? ''} ${f.source?.url ?? ''}`.trim();
+      out.push(`  ${c.cyan(pad(f.id, 5))} ${pad(f.label, 58)} ${pad(f.display, 22)} ${c.dim(src)}`);
+    }
+    out.push('');
+  }
+  if (report.errors?.length || report.tokens.some((t) => t.errors?.length)) {
+    out.push(c.yellow('  Data warnings'));
+    const seen = new Set();
+    for (const e of report.errors ?? []) if (!seen.has(e)) seen.add(e) && out.push(c.dim(`  - ${e}`));
+    for (const t of report.tokens) for (const e of t.errors ?? []) if (!seen.has(e)) seen.add(e) && out.push(c.dim(`  - ${t.symbol}: ${e}`));
+    out.push('');
+  }
+  out.push(c.dim(`  ${attributionLine()}`));
+  return out;
+}
+
+function renderCheckTerminal(report, opts) {
+  const fact = (id) => report.facts.find((f) => f.id === id);
+  const t = report.tokens[0];
+  const ids = t.factIds;
+  const cf = report.check.factIds;
+  const when = report.generatedAt.slice(0, 16).replace('T', ' ');
+  const rt = report.check.roundTripLossPct;
+  const out = [];
+  out.push(`${c.bold('SELLABLE')}  exit check before you buy  ${c.bold(t.symbol)} ${c.dim(t.mint)}  ${c.dim(`${when} UTC`)}`);
+  out.push('');
+  out.push(`  You'd spend               ${c.bold(lpad(fact(cf.spend).display, 14))}  ${c.dim(`[${cf.spend}]`)}`);
+  out.push(`  You'd receive             ${lpad(fact(ids.balance).display, 14)}  ${c.dim(`[${ids.balance}] worth ${fact(ids.mark).display} at the CoinGecko price [${ids.mark}]`)}`);
+  out.push(`  Lost on entry             ${lossColor(report.check.entryLossPct)(lpad(fact(cf.entryLoss).display, 14))}  ${c.dim(`[${cf.entryLoss}]`)}`);
+  if (t.method === 'none') {
+    out.push(`  Sell it all straight back ${c.red(lpad('no route', 14))}  ${c.dim(`[${ids.sellable}] Jupiter can't sell it back for USDC`)}`);
+  } else if (ids.fullExit) {
+    out.push(`  Sell it all straight back ${c.bold(lossColor(rt)(lpad(fact(ids.fullExit).display, 14)))}  ${c.dim(`[${ids.fullExit}] round-trip loss ${fact(cf.roundTripLoss).display} [${cf.roundTripLoss}]`)}`);
+    out.push(`  Sellable within the cap   ${lpad(fact(ids.sellable).display, 14)}  ${c.dim(`[${ids.sellable}] without losing more than ${fact(report.walletFactIds.cap).display} [${report.walletFactIds.cap}]`)}`);
+  }
+  out.push('');
+  return [...out, ...tailLines(report, opts)].join('\n');
+}
 
 export function renderTerminal(report, { showFacts = false } = {}) {
+  if (report.kind === 'check') return renderCheckTerminal(report, { showFacts });
   const fact = (id) => report.facts.find((f) => f.id === id);
   const w = report.walletFactIds;
   const out = [];
@@ -34,7 +105,7 @@ export function renderTerminal(report, { showFacts = false } = {}) {
   if (!report.tokens.length) {
     out.push(wrap(report.narrative?.text ?? 'No priced positions found.'));
     out.push('');
-    out.push(c.dim(attributionLine()));
+    out.push(c.dim(`  ${attributionLine()}`));
     return out.join('\n');
   }
   const haircut = report.totals.haircutPct;
@@ -55,47 +126,7 @@ export function renderTerminal(report, { showFacts = false } = {}) {
     );
   }
   out.push('');
-
-  const flagged = report.tokens.filter((t) => t.flags.some((f) => f.severity !== 'info'));
-  if (flagged.length) {
-    out.push(c.bold('  Why'));
-    for (const t of flagged) {
-      for (const f of t.flags.filter((x) => x.severity !== 'info')) {
-        out.push(`  ${sevColor(f.severity)('●')} ${c.bold(t.symbol)} ${f.title}: ${f.detail} ${c.dim(`[${f.factIds.join(', ')}]`)}`);
-      }
-    }
-    out.push('');
-  }
-
-  const n = report.narrative;
-  if (n) {
-    const badge = n.grounding?.ok ? c.green(`grounding ✓ ${n.grounding.figuresChecked} figures traced to cited facts`) : c.red('grounding check failed');
-    out.push(`${c.bold('  Brief')} ${c.dim(`(${n.author})`)} ${badge}`);
-    out.push(wrap(n.text));
-    out.push('');
-  }
-
-  if (showFacts) {
-    out.push(c.bold('  Facts'));
-    for (const f of report.facts) {
-      const src = f.source?.provider === 'Derived' ? `Derived: ${f.source.formula}${f.inputs?.length ? ` from ${f.inputs.join(', ')}` : ''}` : `${f.source?.provider ?? ''} ${f.source?.endpoint ?? ''} ${f.source?.url ?? ''}`.trim();
-      out.push(`  ${c.cyan(pad(f.id, 5))} ${pad(f.label, 58)} ${pad(f.display, 22)} ${c.dim(src)}`);
-    }
-    out.push('');
-  }
-
-  if (report.errors?.length || report.tokens.some((t) => t.errors?.length)) {
-    out.push(c.yellow('  Data warnings'));
-    for (const e of report.errors ?? []) out.push(c.dim(`  - ${e}`));
-    for (const t of report.tokens) for (const e of t.errors ?? []) out.push(c.dim(`  - ${t.symbol}: ${e}`));
-    out.push('');
-  }
-  out.push(c.dim(`  ${attributionLine()}`));
-  return out.join('\n');
-}
-
-export function attributionLine() {
-  return 'Data provided by CoinGecko (https://www.coingecko.com) · On-chain data provided by GeckoTerminal (https://www.geckoterminal.com) · Sell quotes by Jupiter · Balances from Solana RPC';
+  return [...out, ...tailLines(report, { showFacts })].join('\n');
 }
 
 const md = (s) => String(s ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ');
@@ -105,18 +136,37 @@ export function renderMarkdown(report) {
   const w = report.walletFactIds;
   const when = report.generatedAt.slice(0, 16).replace('T', ' ');
   const out = [];
-  out.push(`# Sellable report: ${shortAddr(report.wallet)}`);
-  out.push('');
-  out.push(`Wallet \`${report.wallet}\` · generated ${when} UTC · slot ${report.slot ?? 'n/a'} · slippage cap ${report.settings.slippageCapPct}%`);
-  out.push('');
-  if (report.tokens.length) {
+  if (report.kind === 'check') {
+    const t = report.tokens[0];
+    const cf = report.check.factIds;
+    out.push(`# Sellable exit check: ${t.symbol}`);
+    out.push('');
+    out.push(`Token \`${t.mint}\` · generated ${when} UTC · slippage cap ${report.settings.slippageCapPct}% · read-only, nothing was bought`);
+    out.push('');
     out.push('| | Value | Fact |');
     out.push('|---|---:|---|');
-    out.push(`| Wallet shows (balance × CoinGecko price) | ${fact(w.mark).display} | ${w.mark} |`);
-    out.push(`| Sellable now within the slippage cap | **${fact(w.sellable).display}** | ${w.sellable} |`);
-    out.push(`| Haircut | ${fact(w.haircut).display} | ${w.haircut} |`);
-    out.push(`| Selling everything at once | ${fact(w.fullExit).display} | ${w.fullExit} |`);
+    out.push(`| You'd spend | ${fact(cf.spend).display} | ${cf.spend} |`);
+    out.push(`| You'd receive | ${fact(t.factIds.balance).display} | ${t.factIds.balance} |`);
+    out.push(`| Worth at the CoinGecko price | ${fact(t.factIds.mark).display} | ${t.factIds.mark} |`);
+    out.push(`| Lost on entry | ${fact(cf.entryLoss).display} | ${cf.entryLoss} |`);
+    if (t.factIds.fullExit) out.push(`| Selling it all straight back | **${fact(t.factIds.fullExit).display}** | ${t.factIds.fullExit} |`);
+    out.push(`| Round-trip loss | ${fact(cf.roundTripLoss).display} | ${cf.roundTripLoss} |`);
+    out.push(`| Sellable within the slippage cap | ${fact(t.factIds.sellable).display} | ${t.factIds.sellable} |`);
     out.push('');
+  } else {
+    out.push(`# Sellable report: ${shortAddr(report.wallet)}`);
+    out.push('');
+    out.push(`Wallet \`${report.wallet}\` · generated ${when} UTC · slot ${report.slot ?? 'n/a'} · slippage cap ${report.settings.slippageCapPct}%`);
+    out.push('');
+    if (report.tokens.length) {
+      out.push('| | Value | Fact |');
+      out.push('|---|---:|---|');
+      out.push(`| Wallet shows (balance × CoinGecko price) | ${fact(w.mark).display} | ${w.mark} |`);
+      out.push(`| Sellable now within the slippage cap | **${fact(w.sellable).display}** | ${w.sellable} |`);
+      out.push(`| Haircut | ${fact(w.haircut).display} | ${w.haircut} |`);
+      out.push(`| Selling everything at once | ${fact(w.fullExit).display} | ${w.fullExit} |`);
+      out.push('');
+    }
   }
   if (report.narrative) {
     out.push('## Brief');
@@ -128,12 +178,14 @@ export function renderMarkdown(report) {
     out.push('');
   }
   if (report.tokens.length) {
-    out.push('## Positions');
+    out.push(report.kind === 'check' ? '## Risk flags' : '## Positions');
     out.push('');
     for (const t of report.tokens) {
-      const share = t.sellableSharePct == null ? 'not quoted' : `${fmtPct(t.sellableSharePct, 0)} sellable`;
-      out.push(`### ${t.symbol}: ${t.sellableUsd == null ? 'not quoted' : fmtUsd(t.sellableUsd)} of ${fmtUsd(t.markUsd)} (${share})`);
-      out.push('');
+      if (report.kind !== 'check') {
+        const share = t.sellableSharePct == null ? 'not quoted' : `${fmtPct(t.sellableSharePct, 0)} sellable`;
+        out.push(`### ${t.symbol}: ${t.sellableUsd == null ? 'not quoted' : fmtUsd(t.sellableUsd)} of ${fmtUsd(t.markUsd)} (${share})`);
+        out.push('');
+      }
       if (t.flags.length) {
         for (const f of t.flags) out.push(`- **${f.title}** (${f.severity}): ${f.detail} [${f.factIds.join(', ')}]`);
       } else out.push('- No risk flags.');

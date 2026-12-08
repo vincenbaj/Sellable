@@ -14,6 +14,7 @@ export const MINTS = {
   DEAD: 'DeadTok3n111111111111111111111111111111111',
   DUST: 'DustTok3n111111111111111111111111111111111',
   NOPRICE: 'NoPrice11111111111111111111111111111111111',
+  FEE: 'FeeTok3n1111111111111111111111111111111111', // only used by check tests
 };
 
 /** Synthetic constant-product market used as a fake Jupiter. */
@@ -130,6 +131,7 @@ const MARKET = {
   [MINTS.DEEP]: { symbol: 'DEEP', priceUsd: 0.5, depthUsd: 5_000_000, decimals: 6, volume: 2_000_000, top10: 22, gt: 80, age: '2025-01-01T00:00:00Z' },
   [MINTS.THIN]: { symbol: 'THIN', priceUsd: 0.002, depthUsd: 8_000, decimals: 6, volume: 3_000, top10: 71, gt: 25, age: '2026-12-05T00:00:00Z' },
   [MINTS.DEAD]: { symbol: 'DEAD', priceUsd: 0.01, depthUsd: 500, decimals: 6, volume: 0, top10: 90, gt: 10, age: '2026-11-01T00:00:00Z', noRoute: true },
+  [MINTS.FEE]: { symbol: 'FEE', priceUsd: 0.01, depthUsd: 50_000, decimals: 6, volume: 20_000, top10: 30, gt: 60, age: '2026-06-01T00:00:00Z', feePct: 7 },
   [MINTS.DUST]: { symbol: 'DUST', priceUsd: 0.0001, depthUsd: 100_000, decimals: 6, volume: 5_000, top10: 30, gt: 60, age: '2026-01-01T00:00:00Z' },
 };
 
@@ -152,7 +154,7 @@ export function fakeClients({ thinLiquidity = 8_000, holderAmount = 5_000_000, h
   });
 
   const quoters = Object.fromEntries(
-    Object.entries(MARKET).map(([mint, m]) => [mint, cpmmQuoter({ priceUsd: m.priceUsd, decimals: m.decimals, depthUsd: m.depthUsd, routed: !m.noRoute })]),
+    Object.entries(MARKET).map(([mint, m]) => [mint, cpmmQuoter({ priceUsd: m.priceUsd, decimals: m.decimals, depthUsd: m.depthUsd, routed: !m.noRoute, feePct: m.feePct ?? 0.3 })]),
   );
   const res = (data, endpoint) => ({ data, endpoint, fetchedAt: T0 });
 
@@ -212,7 +214,15 @@ export function fakeClients({ thinLiquidity = 8_000, holderAmount = 5_000_000, h
       },
     },
     jupiter: {
-      async quote({ inputMint, amount }) {
+      async quote({ inputMint, outputMint, amount }) {
+        if (inputMint === USDC) {
+          const m = MARKET[outputMint];
+          if (!m || m.noRoute) return { routed: false, reason: 'COULD_NOT_FIND_ANY_ROUTE', endpoint: 'GET test/quote', fetchedAt: T0 };
+          const inUsd = Number(amount) / 1e6;
+          const gotUsd = cpmmOutUsd(inUsd * 0.997, m.depthUsd);
+          const outAmount = String(Math.floor((gotUsd / m.priceUsd) * 10 ** m.decimals));
+          return { routed: true, outAmount, outUsd: Number(outAmount) / 1e6, route: ['TestAMM'], contextSlot: 2, endpoint: 'GET test/quote(buy)', fetchedAt: T0 };
+        }
         if (quoteError && inputMint === MINTS.DEEP) {
           const e = new Error('HTTP 429 from lite-api.jup.ag');
           e.status = 429;
