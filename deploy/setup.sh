@@ -36,9 +36,13 @@ npm test --silent > /tmp/sellable-test.log 2>&1 || { tail -30 /tmp/sellable-test
 grep -E '^# (pass|fail)' /tmp/sellable-test.log || true
 
 step "3/6 Keeping Sellable running (systemd)"
-NODE_BIN="$(command -v node)" || fail "Node.js not found"
+NODE_BIN="$(readlink -f "$(command -v node)")" || fail "Node.js not found"
+NODE_ROOT="$(dirname "$(dirname "$NODE_BIN")")"
+NODE_BIND=""
+case "$NODE_ROOT" in /home/*) NODE_BIND="BindReadOnlyPaths=$NODE_ROOT" ;; esac # e.g. Node installed with nvm
 sed -e "s#^User=.*#User=$(id -un)#" \
     -e "s#^WorkingDirectory=.*#WorkingDirectory=$APP_DIR#" \
+    -e "s#^BindPaths=.*#BindPaths=$APP_DIR${NODE_BIND:+\\n$NODE_BIND}#" \
     -e "s#^ExecStart=/usr/bin/node#ExecStart=$NODE_BIN#" \
     deploy/sellable.service | sudo tee /etc/systemd/system/sellable.service > /dev/null
 sudo systemctl daemon-reload
@@ -50,6 +54,8 @@ curl -fs "http://127.0.0.1:$PORT/api/health" > /dev/null || {
   fail "Sellable did not start (log above)."
 }
 echo "Sellable is running on 127.0.0.1:$PORT"
+MAIN_PID="$(systemctl show -p MainPID --value sellable)"
+echo "What Sellable can see in /home: $(sudo find "/proc/$MAIN_PID/root/home" -mindepth 1 -maxdepth 2 -printf '%P  ' 2> /dev/null)"
 
 step "4/6 Installing Caddy"
 if command -v caddy > /dev/null; then

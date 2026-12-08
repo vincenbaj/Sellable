@@ -148,6 +148,7 @@ Sellable is built to run on your own machine. To put it on a server for others t
 - **Each visitor gets 10 new scans or checks every 10 minutes** (`JOBS_PER_IP_PER_10_MIN`), and at most 6 jobs wait at once (`MAX_QUEUE`). Repeating a recent result is free.
 - **`LLM_DAILY_LIMIT`** caps LLM-written briefs per day; after that the template writes them.
 - **`TRUST_PROXY=1`** behind Caddy or nginx, so limits apply per visitor.
+- **The systemd unit sandboxes Sellable**: it sees an empty `/home` apart from its own folder (and Node.js, read-only), so other programs and keys on the same server stay out of its reach.
 
 On Ubuntu, `bash deploy/setup.sh [domain]` does the rest: it checks `.env`, runs the doctor and tests, installs the systemd unit (`deploy/sellable.service`) and Caddy as a reverse proxy (automatic HTTPS with a domain), and opens ports 80/443 in ufw. Keep `HOST=127.0.0.1` so only the proxy can reach the app, and keep the server's `.env` off GitHub.
 

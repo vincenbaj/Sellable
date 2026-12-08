@@ -15,6 +15,15 @@ RestartSec=5
 # Settings and keys come from .env in WorkingDirectory. Keep HOST=127.0.0.1 so only Caddy can reach it.
 NoNewPrivileges=true
 PrivateTmp=true
+# Sandbox: Sellable faces the internet, so it sees an empty /home except its own folder
+# (BindPaths) and, if Node lives under /home (nvm), Node itself read-only (setup.sh adds that line).
+# Other programs and keys in the same home folder stay out of its reach.
+ProtectHome=tmpfs
+BindPaths=/home/sellable/Sellable
+ProtectSystem=full
+ProtectProc=invisible
+PrivateDevices=true
+RestrictSUIDSGID=true
 
 [Install]
 WantedBy=multi-user.target
