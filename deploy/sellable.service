@@ -1,0 +1,20 @@
+# systemd unit for a public Sellable demo.
+# Copy to /etc/systemd/system/sellable.service, adjust User and WorkingDirectory, then:
+#   sudo systemctl daemon-reload && sudo systemctl enable --now sellable
+[Unit]
+Description=Sellable (public demo)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=sellable
+WorkingDirectory=/home/sellable/Sellable
+ExecStart=/usr/bin/node src/cli.js serve
+Restart=on-failure
+RestartSec=5
+# Settings and keys come from .env in WorkingDirectory. Keep HOST=127.0.0.1 so only Caddy can reach it.
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

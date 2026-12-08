@@ -15,6 +15,10 @@ function str(key, fallback = '') {
   return v == null || v.trim() === '' ? fallback : v.trim();
 }
 
+function bool(key) {
+  return ['1', 'true', 'yes', 'on'].includes(str(key).toLowerCase());
+}
+
 function num(key, fallback) {
   const v = process.env[key];
   if (v == null || v.trim() === '') return fallback;
@@ -26,6 +30,7 @@ export function loadConfig() {
   const jupiterKey = str('JUPITER_API_KEY');
   const llmKey = str('LLM_API_KEY');
   const llmProvider = str('LLM_PROVIDER', llmKey ? 'anthropic' : 'none').toLowerCase();
+  const publicDemo = bool('PUBLIC_DEMO');
 
   return {
     coingecko: {
@@ -56,6 +61,7 @@ export function loadConfig() {
       apiKey: llmKey,
       model: str('LLM_MODEL', llmProvider === 'openai' ? 'gpt-4o-mini' : 'claude-haiku-5-5'),
       baseUrl: str('LLM_BASE_URL', llmProvider === 'openai' ? 'https://api.openai.com/v1' : 'https://api.anthropic.com/v1'),
+      dailyLimit: num('LLM_DAILY_LIMIT', 0), // briefs written by the LLM per UTC day; 0 = no limit; after that the template writes them
     },
     telegram: {
       botToken: str('TELEGRAM_BOT_TOKEN'),
@@ -70,6 +76,12 @@ export function loadConfig() {
     server: {
       port: num('PORT', 8787),
       host: str('HOST', '127.0.0.1'),
+      // Public demo: watching is off (it would rescan strangers' wallets and alert your Telegram),
+      // and each visitor gets a limited number of new scans/checks. 0 = no limit.
+      publicDemo,
+      jobsPerIpPer10Min: num('JOBS_PER_IP_PER_10_MIN', publicDemo ? 10 : 0),
+      maxQueue: num('MAX_QUEUE', publicDemo ? 6 : 0),
+      trustProxy: bool('TRUST_PROXY'), // read the visitor's IP from X-Forwarded-For (set when behind Caddy/nginx)
     },
     dataDir: path.resolve(ROOT, str('DATA_DIR', 'data')),
   };

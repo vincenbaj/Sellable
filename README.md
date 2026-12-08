@@ -50,7 +50,7 @@ npm run scan -- <WALLET> --facts    # also list every figure with its source
 npm run scan -- <WALLET> --json     # full machine-readable report
 npm run check -- <TOKEN> --usd 500  # before you buy: round trip on $500 of a token
 npm run watch -- <WALLET>           # rescan every 5 min and alert on changes
-npm test                            # 63 offline tests (parsers, sellable search, grounding, alerts, checks, pipeline)
+npm test                            # 67 offline tests (parsers, sellable search, grounding, alerts, checks, pipeline)
 ```
 
 Keys:
@@ -137,7 +137,19 @@ src/
 web/index.html        single-page UI
 test/                 offline tests with synthetic fixtures
 docs/DEMO.md          3-minute demo script
+deploy/               systemd unit and Caddyfile for a public demo
 ```
+
+## Running a public demo
+
+Sellable is built to run on your own machine. To put it on a server for others to try, set `PUBLIC_DEMO=1` in that server's `.env`:
+
+- **Watching is off.** Background rescans would run on strangers' wallets and send alerts to your Telegram. The page explains how to run Sellable yourself instead.
+- **Each visitor gets 10 new scans or checks every 10 minutes** (`JOBS_PER_IP_PER_10_MIN`), and at most 6 jobs wait at once (`MAX_QUEUE`). Repeating a recent result is free.
+- **`LLM_DAILY_LIMIT`** caps LLM-written briefs per day; after that the template writes them.
+- **`TRUST_PROXY=1`** behind Caddy or nginx, so limits apply per visitor.
+
+`deploy/sellable.service` (systemd) and `deploy/Caddyfile` (reverse proxy, automatic HTTPS with a domain) are ready-made starting points. Keep `HOST=127.0.0.1` so only the proxy can reach the app, and keep the server's `.env` off GitHub.
 
 ## Limits
 

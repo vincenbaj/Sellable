@@ -48,7 +48,51 @@ export function startServer({ cfg, clients, llm, telegram }) {
     inflight.set(key, p);
     return p;
   }
-  const scan = (wallet, opts) => runCached(wallet, (log) => runAgent(wallet, { cfg, clients, llm, log }), opts);
+  // --- limits for a public deployment (all off by default) ---
+  const LIMIT_WINDOW_MS = 10 * 60_000;
+  const jobsByIp = new Map(); // ip -> start times of new jobs in the last window
+  const clientIp = (req) => {
+    const fwd = cfg.server.trustProxy ? String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() : '';
+    return fwd || req.socket.remoteAddress || 'unknown';
+  };
+  /** Null when this request may go ahead; { status, error } when it would start a job over a limit. Cached or
+   *  already-running results never count: only a request that would start new API calls does. */
+  function admit(req, key, refresh = false) {
+    const hit = cache.get(key);
+    if ((!refresh && hit && Date.now() - hit.at < CACHE_MS) || inflight.has(key)) return null;
+    const { maxQueue, jobsPerIpPer10Min: perIp } = cfg.server;
+    if (maxQueue > 0 && inflight.size >= maxQueue) {
+      return { status: 503, error: 'Sellable is busy with other checks right now. Try again in a minute.' };
+    }
+    if (perIp > 0) {
+      const ip = clientIp(req);
+      const now = Date.now();
+      const recent = (jobsByIp.get(ip) ?? []).filter((t) => now - t < LIMIT_WINDOW_MS);
+      if (recent.length >= perIp) {
+        return {
+          status: 429,
+          error: `This public demo allows ${perIp} new checks per visitor every 10 minutes. Try again in a few minutes, or run Sellable yourself from the README.`,
+        };
+      }
+      recent.push(now);
+      jobsByIp.set(ip, recent);
+      if (jobsByIp.size > 5000) for (const [k, v] of jobsByIp) if (!v.some((t) => now - t < LIMIT_WINDOW_MS)) jobsByIp.delete(k);
+    }
+    return null;
+  }
+  // LLM briefs per UTC day (LLM_DAILY_LIMIT); past the cap the template writes the brief, which is always grounded.
+  const llmDay = { day: '', used: 0 };
+  function llmForJob() {
+    const limit = cfg.llm?.dailyLimit ?? 0;
+    if (!llm || !(limit > 0)) return llm;
+    const day = new Date().toISOString().slice(0, 10);
+    if (llmDay.day !== day) Object.assign(llmDay, { day, used: 0 });
+    if (llmDay.used >= limit) return null;
+    llmDay.used++;
+    return llm;
+  }
+
+  const scan = (wallet, opts) => runCached(wallet, (log) => runAgent(wallet, { cfg, clients, llm: llmForJob(), log }), opts);
   const checkKey = (mint, usd) => `check:${mint}:${usd}`;
   const check = (mint, usd, opts) => runCached(checkKey(mint, usd), (log) => runCheck(mint, { usd, cfg, clients, log }), opts);
 
@@ -98,6 +142,7 @@ export function startServer({ cfg, clients, llm, telegram }) {
           checkLimits: CHECK_LIMITS,
           telegram: Boolean(telegram),
           watchIntervalSec: cfg.watch.intervalSec,
+          publicDemo: Boolean(cfg.server.publicDemo),
         });
       }
 
@@ -111,9 +156,15 @@ export function startServer({ cfg, clients, llm, telegram }) {
           return send(res, 400, { error: `Pass ?usd= between ${CHECK_LIMITS.minUsd} and ${CHECK_LIMITS.maxUsd}` });
         }
         const key = checkKey(mint, usd);
-        if (url.pathname === '/api/check') return send(res, 200, await check(mint, usd, { refresh: url.searchParams.get('refresh') === '1' }));
         if (url.pathname === '/api/progress') return send(res, 200, { running: inflight.has(key), lines: progress.get(key) ?? [] });
-        const report = cache.get(key)?.report ?? (await check(mint, usd));
+        const refresh = url.pathname === '/api/check' && url.searchParams.get('refresh') === '1';
+        const cached = url.pathname === '/api/report.md' ? cache.get(key)?.report : null;
+        if (!cached) {
+          const blocked = admit(req, key, refresh);
+          if (blocked) return send(res, blocked.status, { error: blocked.error });
+        }
+        if (url.pathname === '/api/check') return send(res, 200, await check(mint, usd, { refresh }));
+        const report = cached ?? (await check(mint, usd));
         res.setHeader('content-disposition', `attachment; filename="sellable-check-${mint.slice(0, 8)}.md"`);
         return send(res, 200, renderMarkdown(report), 'text/markdown; charset=utf-8');
       }
@@ -123,14 +174,21 @@ export function startServer({ cfg, clients, llm, telegram }) {
       }
 
       if (url.pathname === '/api/scan') {
-        const report = await scan(wallet, { refresh: url.searchParams.get('refresh') === '1' });
-        return send(res, 200, report);
+        const refresh = url.searchParams.get('refresh') === '1';
+        const blocked = admit(req, wallet, refresh);
+        if (blocked) return send(res, blocked.status, { error: blocked.error });
+        return send(res, 200, await scan(wallet, { refresh }));
       }
       if (url.pathname === '/api/progress') {
         return send(res, 200, { running: inflight.has(wallet), lines: progress.get(wallet) ?? [] });
       }
       if (url.pathname === '/api/report.md') {
-        const report = cache.get(wallet)?.report ?? (await scan(wallet));
+        const cached = cache.get(wallet)?.report;
+        if (!cached) {
+          const blocked = admit(req, wallet);
+          if (blocked) return send(res, blocked.status, { error: blocked.error });
+        }
+        const report = cached ?? (await scan(wallet));
         res.setHeader('content-disposition', `attachment; filename="sellable-${wallet.slice(0, 8)}.md"`);
         return send(res, 200, renderMarkdown(report), 'text/markdown; charset=utf-8');
       }
@@ -143,6 +201,9 @@ export function startServer({ cfg, clients, llm, telegram }) {
           lastError: wt?.lastError ?? null,
           alerts: await store.recentAlerts(wallet, 50),
         });
+      }
+      if (url.pathname === '/api/watch' && cfg.server.publicDemo) {
+        return send(res, 403, { error: 'Watching is turned off on the public demo, since it would rescan wallets around the clock. Run Sellable yourself (see the README) to watch a wallet and get Telegram alerts.' });
       }
       if (url.pathname === '/api/watch' && req.method === 'POST') {
         if (!watchers.has(wallet)) {

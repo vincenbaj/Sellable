@@ -1,0 +1,8 @@
+# Caddy in front of Sellable. With a domain, Caddy gets an HTTPS certificate by itself:
+#   sellable.example.com {
+#       reverse_proxy 127.0.0.1:8787
+#   }
+# With only the server's IP address (plain HTTP):
+:80 {
+	reverse_proxy 127.0.0.1:8787
+}

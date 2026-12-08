@@ -22,28 +22,64 @@ The big wallet in tab 1 is a public address found onchain. Talk about the number
 
 ## Script
 
-**0:00–0:15 · The gap (Usefulness).** Tab 1, top of the page.
-"This Solana wallet says it's worth about $434,000. Sellable says about $161,000 of it comes out within 5% slippage. The rest only comes out at heavy losses. Most of the gap is one token." Point at the big striped block (CLAUDIA).
+About 420 spoken words: roughly 2½ minutes of talking, leaving time for clicks and pauses. Figures in [brackets] are from the 8 Dec runs. Say whatever is on screen instead. If you run long, shorten scene 2 first.
 
-**0:15–0:30 · What it is (CoinGecko at work).**
-"Sellable is an agent for people holding long-tail tokens. CoinGecko's onchain data says what each token is worth and why it's risky. Jupiter's live quotes say what you'd actually get. The gap between them is the product."
+### 1 · The gap (0:00–0:15) · Usefulness
+**Screen:** tab 1, big wallet, top of the page.
 
-**0:30–1:05 · Check before you buy (Usefulness, CoinGecko, Solana).** Tab 2.
-"Before buying $500 of ACAT: I'd lose about 19% on the way in, and selling it straight back returns about $349, a 30% round trip. Only about $91 of it sells back within 5%." Open the ACAT position: "Each dot is a live Jupiter quote at a different size; it stays under the 5% line up to here." Point at the flags: "Thin liquidity, 87 days to exit at 10% of daily volume, top 10 wallets hold 63%: all CoinGecko data. The 1% transfer fee is read from the token's Token-2022 mint onchain."
-Tab 3: "Same $500 into KLED: about 1% round trip. Same tool, very different exits."
+> Hi, I'm Vincent, and this is Sellable. This Solana wallet says it's worth [$434,000]. But if you actually tried to sell, only [$161,000] comes out without losing more than 5% to slippage. That gap is what Sellable measures.
 
-**1:05–1:25 · It's real (Execution).** Tab 4.
-"Here's the same $500 trade in Jupiter's own app. It matches within a fraction of a percent." Back in Sellable, click a fact chip (for example F12): "Every number links to its source: the CoinGecko endpoint, the Jupiter request or the Solscan page."
+### 2 · What it is (0:15–0:30) · CoinGecko at work
+**Screen:** scroll down slowly to the wallet bar; point at the big striped block.
 
-**1:25–1:50 · The AI can't make up numbers (agent).** Tab 5, the brief.
-"Claude wrote this brief. Every figure carries the ID of the fact it came from, and code checks each one before it's shown. If the model invents a number, the draft is rejected." Point at "Grounding check passed, N figures traced".
+> Sellable is an AI agent for people holding long-tail tokens, like new pump.fun launches. CoinGecko's onchain data tells it what each token is worth and why it's risky. Jupiter's live quotes tell it what you'd actually get.
 
-**1:50–2:35 · It watches for you (agent, Solana).** Still tab 5.
-Click *Start watching*. In your wallet app, send the KLED to your other wallet. Cut the wait in editing ("a minute later…"). Telegram buzzes: read the alert.
-"It noticed the drop, worked out the cause, and told my own transfer apart from a market problem. A liquidity pull or a top holder selling arrives as a red alert."
+### 3 · Check before you buy (0:30–1:05) · Usefulness, CoinGecko, Solana
+**Screen:** tab 2 (ACAT at $500).
 
-**2:35–3:00 · Wrap.**
-"Five CoinGecko onchain endpoints: prices, liquidity, pools, holders and token scores. Solana: balances from both token programs, Token-2022 transfer fees and mint authorities read onchain, and Jupiter routing. Read-only: nothing is signed. It runs from the README with one CoinGecko key." End on the attribution line at the bottom of the page.
+> The best time to check is before you buy. Say I'm about to put $500 into ACAT. I'd lose [19%] on the way in. Selling it straight back returns [$349], a [30%] round trip. And if I wanted out cheaply, losing no more than 5%, only about [$91] of it could be sold. The rest I'd be stuck with, or I'd have to take a much bigger loss.
+
+**Screen:** open the ACAT position; point at the dots, then the flags.
+
+> Each dot is a live Jupiter quote at a different size. And here's why it's so bad: thin liquidity, [87] days to exit, and the top ten wallets hold [63%]. That's all CoinGecko data. The [1%] transfer fee is read straight from the token's mint onchain.
+
+**Screen:** tab 3 (KLED at $500).
+
+> Same $500 into KLED: about a [1%] round trip. Same tool, very different exits.
+
+### 4 · Proof (1:05–1:25) · Execution
+**Screen:** tab 4 (Jupiter's swap page with the same trade).
+
+> Are these numbers real? Here's the same trade in Jupiter's own app, and it matches within a fraction of a percent.
+
+Only say "matches" if it does on the day. Otherwise say "it lines up with what Sellable showed".
+
+**Screen:** still on Jupiter's page.
+
+> Jupiter tells you the price impact of the trade you type. Sellable works out how much you can get out of every position before the losses hit, and keeps watching for you.
+
+**Screen:** back to Sellable, click a fact chip such as F12.
+
+> And every number in Sellable links to its source: the CoinGecko endpoint, the Jupiter request, or the Solscan page.
+
+### 5 · An AI that can't make up numbers (1:25–1:50) · Agent
+**Screen:** tab 5 (your demo wallet), the brief; point at the grounding line.
+
+> This is my own wallet. Claude wrote this summary, but it can't make up numbers. Every figure carries the ID of the fact it came from, and code checks each one before it's shown. If the model invents a number, the draft is rejected. Here, every figure is traced.
+
+### 6 · It keeps watching (1:50–2:35) · Agent, Solana
+**Screen:** click *Start watching*, then send the KLED to your other wallet in your wallet app.
+
+> Sellable can also keep watching. I'll start watching, and now I'll send my KLED to another wallet.
+
+**Edit:** cut the wait. **Screen:** Telegram with the alert.
+
+> A minute later, Telegram: [read the alert's first line]. It saw my sellable value drop and worked out why: the tokens left my wallet, and nothing changed in the market for what I still hold. If a pool's liquidity got pulled, or a top holder started selling, this would be a red alert.
+
+### 7 · Wrap (2:35–3:00)
+**Screen:** back to Sellable, scroll to the attribution line at the bottom.
+
+> Under the hood: five CoinGecko onchain endpoints for prices, liquidity, pools, holders and token scores. On Solana: balances from both token programs, Token-2022 fees and mint authorities read onchain, and Jupiter routing. It's read-only, nothing gets signed, and it runs from the README with one CoinGecko key. Your wallet shows what your tokens are worth. Sellable shows what you could actually sell them for.
 
 ## Screenshots for the README (2–4)
 

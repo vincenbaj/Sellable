@@ -34,6 +34,7 @@
   .brand { font-weight: 800; font-stretch: 112%; font-size: 21px; letter-spacing: -0.01em; text-decoration: none; }
   .brand span { color: var(--rasp); }
   .status { color: var(--steel); font-size: 14px; }
+  .status.warn { color: var(--rasp); font-weight: 650; }
 
   .intro { padding: 56px 0 28px; }
   .intro h1 { font-weight: 300; font-stretch: 118%; font-size: clamp(30px, 4.6vw, 50px); line-height: 1.08; letter-spacing: -0.02em; margin: 0 0 14px; max-width: 18em; }
@@ -285,11 +286,12 @@ let report = null;
 let factsById = new Map();
 let alertTimer = null;
 
+let appConfig = {};
 fetch('/api/config').then((r) => r.json()).then((c) => {
-  const parts = [`Slippage cap ${c.slippageCapPct}%`];
-  if (!c.hasCoingeckoKey) parts.push('CoinGecko key missing in .env');
-  if (c.llm) parts.push(`Brief by ${c.llm}`);
-  $('status').textContent = parts.join(', ');
+  appConfig = c;
+  // The header stays empty unless setup needs attention; the cap and the brief's author are shown with the results.
+  $('status').textContent = c.hasCoingeckoKey ? '' : 'CoinGecko key missing: add COINGECKO_API_KEY to .env and restart';
+  $('status').classList.toggle('warn', !c.hasCoingeckoKey);
   $('tgNote').textContent = c.telegram ? ', and sends each alert to your Telegram' : '';
 }).catch(() => {});
 
@@ -703,6 +705,13 @@ $('watchBtn').addEventListener('click', async () => {
 async function refreshAlerts() {
   if (!report) return;
   clearTimeout(alertTimer);
+  if (appConfig.publicDemo) {
+    // the public demo doesn't run background rescans; say how to get them instead of offering a button that can't work
+    $('watchBtn').hidden = true;
+    $('watchState').innerHTML = 'Watching is off on this public demo. <a href="https://github.com/vincenbaj/Sellable#quick-start" target="_blank" rel="noopener">Run Sellable yourself</a> to watch a wallet and get alerts on Telegram.';
+    $('alerts').innerHTML = '';
+    return;
+  }
   try {
     const a = await (await fetch(`/api/alerts?wallet=${encodeURIComponent(report.wallet)}`)).json();
     $('watchBtn').dataset.watching = a.watching ? '1' : '0';
