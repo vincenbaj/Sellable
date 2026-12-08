@@ -40,7 +40,8 @@ export function loadConfig() {
     jupiter: {
       apiKey: jupiterKey,
       baseUrl: str('JUPITER_BASE_URL', jupiterKey ? 'https://api.jup.ag/swap/v1' : 'https://lite-api.jup.ag/swap/v1'),
-      rps: num('JUPITER_RPS', 1),
+      // Free key: 1 request/s. Keyless: 0.5 request/s (per Jupiter's rate-limit docs).
+      rps: num('JUPITER_RPS', jupiterKey ? 1 : 0.5),
     },
     analysis: {
       slippageCapPct: num('SLIPPAGE_CAP_PCT', 5),
