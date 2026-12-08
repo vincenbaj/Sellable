@@ -68,9 +68,14 @@ else
 fi
 
 step "5/6 Pointing Caddy at Sellable"
-SITE="${DOMAIN:-:80}"
 [ -f /etc/caddy/Caddyfile ] && [ ! -f /etc/caddy/Caddyfile.before-sellable ] && sudo cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.before-sellable
-printf '%s {\n\treverse_proxy 127.0.0.1:%s\n}\n' "$SITE" "$PORT" | sudo tee /etc/caddy/Caddyfile > /dev/null
+{
+  # With a domain: HTTPS on that name (Caddy gets the certificate and redirects http:// for it).
+  # Always: plain http:// on the bare IP keeps working, so the IP link stays valid either way.
+  [ -n "$DOMAIN" ] && printf '%s {\n\treverse_proxy 127.0.0.1:%s\n}\n\n' "$DOMAIN" "$PORT"
+  printf ':80 {\n\treverse_proxy 127.0.0.1:%s\n}\n' "$PORT"
+} | sudo tee /etc/caddy/Caddyfile > /dev/null
+SITE="${DOMAIN:+https://$DOMAIN and }http on port 80"
 sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile > /dev/null 2>&1 || fail "Caddy rejected /etc/caddy/Caddyfile"
 sudo systemctl enable caddy > /dev/null 2>&1
 sudo systemctl reload-or-restart caddy
@@ -88,7 +93,8 @@ PUBLIC_IP="$(curl -fs --max-time 5 https://api.ipify.org || echo '<this server I
 step "Done"
 if [ -n "$DOMAIN" ]; then
   echo "Open https://$DOMAIN from your own computer. The first visit can take up to a minute while Caddy gets the certificate."
-  echo "$DOMAIN must point at $PUBLIC_IP (set that in DuckDNS)."
+  echo "$DOMAIN must point at $PUBLIC_IP. http://$PUBLIC_IP keeps working too."
+  echo "If https doesn't come up within a few minutes, see why with: sudo journalctl -u caddy -n 30 --no-pager"
 else
   echo "Open http://$PUBLIC_IP from your own computer."
 fi
