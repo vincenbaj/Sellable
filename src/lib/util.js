@@ -73,8 +73,12 @@ export function fmtAmount(v) {
 
 export function fmtDays(v) {
   if (v == null || !Number.isFinite(v)) return 'n/a';
-  if (v < 1) return `${(v * 24).toFixed(1)} hours`;
-  return `${v.toFixed(1)} days`;
+  const hours = v * 24;
+  if (hours < 1) return 'under 1 hour';
+  if (v < 1) return `${hours.toFixed(1)} hours`;
+  if (v < 10) return `${v.toFixed(1)} days`;
+  if (v < 365) return `${Math.round(v)} days`;
+  return `${(v / 365).toFixed(1)} years`;
 }
 
 export function pctDrop(before, after) {

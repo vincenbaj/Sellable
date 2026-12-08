@@ -123,6 +123,8 @@ Rules:
 - Copy every figure exactly as written in a fact's value (for example "$2,104" or "12.5%"). Never round, convert, add up or compute new numbers.
 - Every sentence that contains a figure must end with the IDs of the facts it uses, like [F3] or [F3, F9]. Cite every fact whose figure you use in that sentence.
 - Describe risk plainly. Do not tell the user to buy, sell or hold anything.
+- If the haircut is under 2%, say the positions are liquid at their current size instead of quoting the haircut.
+- Only mention positions or risks that matter; skip positions whose loss is under 1% unless they carry a risk flag.
 - Plain text, no markdown, no lists. 90 to 170 words. Start with one sentence comparing what the wallet shows with what is sellable, then the two or three positions with the biggest gap and why, then one sentence on what to watch.`;
 
 function buildPrompt(report) {

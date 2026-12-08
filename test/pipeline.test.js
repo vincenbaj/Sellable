@@ -184,3 +184,11 @@ test('depth check skips positions too small to move the price', async () => {
     if (t.markUsd < (t.modelDepthUsd ?? Infinity) * 0.01) assert.ok(!t.flags.some((f) => f.code === 'DEPTH_MISMATCH'), t.symbol);
   }
 });
+
+test('native SOL carries no holder, score or pool-age facts (those describe wrapped SOL)', async () => {
+  const r = await scan();
+  const sol = r.tokens.find((t) => t.symbol === 'SOL');
+  for (const k of ['top10', 'holderCount', 'gtScore', 'topPool', 'topPoolAge']) assert.equal(sol.factIds[k], undefined, k);
+  assert.ok(sol.factIds.liquidity, 'liquidity is still reported');
+  assert.deepEqual(sol.errors, [], 'skipped lookups are not errors');
+});

@@ -187,16 +187,21 @@ export async function gatherPosition({ s, clients, cfg, log = () => {} }) {
   const { coingecko, jupiter } = clients;
   const mint = s.holding.mint;
   const tokenErrors = [];
+  // Native SOL: holder and score data would describe wrapped SOL, not SOL, so we don't fetch it.
+  const skip = (why) => Promise.resolve({ ok: false, skipped: true, e: new Error(why) });
+  const native = Boolean(s.holding.native);
   const [token, pools, info, holders] = await Promise.all([
     settle(coingecko.token(mint)),
     settle(coingecko.pools(mint)),
-    settle(coingecko.tokenInfo(mint)),
-    coingecko.supportsHolders
-      ? settle(coingecko.topHolders(mint, cfg.analysis.topHolders))
-      : Promise.resolve({ ok: false, e: new Error('top holders need a CoinGecko Analyst key') }),
+    native ? skip('not applicable to native SOL') : settle(coingecko.tokenInfo(mint)),
+    native
+      ? skip('not applicable to native SOL')
+      : coingecko.supportsHolders
+        ? settle(coingecko.topHolders(mint, cfg.analysis.topHolders))
+        : skip('top holders need a CoinGecko Analyst key'),
   ]);
   for (const [name, r] of Object.entries({ token, pools, info, holders })) {
-    if (!r.ok) tokenErrors.push(`CoinGecko ${name}: ${r.e.message}`);
+    if (!r.ok && !(native && r.skipped)) tokenErrors.push(`CoinGecko ${name}: ${r.e.message}`);
   }
   const base = { rawAmount: s.holding.rawAmount, decimals: s.holding.decimals, priceUsd: s.price.priceUsd, capPct: cfg.analysis.slippageCapPct };
   let sell;

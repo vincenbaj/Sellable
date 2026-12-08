@@ -219,7 +219,7 @@ export function analyzeToken(ctx) {
   const poolRes = pools?.data?.length ? pools : token;
   const top = poolList[0] ?? null;
   let topPoolAgeDays = null;
-  if (top) {
+  if (top && !holding.native) {
     add('topPool', {
       label: `${symbol} deepest pool`,
       value: top.address,
@@ -239,7 +239,7 @@ export function analyzeToken(ctx) {
   }
 
   // --- holders & token health (CoinGecko token info) ---
-  if (i?.top10Pct != null) {
+  if (i?.top10Pct != null && !holding.native) {
     add('top10', {
       label: `${symbol} supply held by the top 10 wallets`,
       value: i.top10Pct,
@@ -248,7 +248,7 @@ export function analyzeToken(ctx) {
       source: cgSource(info, gtTokenUrl(mint)),
     });
   }
-  if (i?.holdersCount != null) {
+  if (i?.holdersCount != null && !holding.native) {
     add('holderCount', {
       label: `${symbol} holder count`,
       value: i.holdersCount,
@@ -256,7 +256,7 @@ export function analyzeToken(ctx) {
       source: cgSource(info, gtTokenUrl(mint)),
     });
   }
-  if (i?.gtScore != null) {
+  if (i?.gtScore != null && !holding.native) {
     add('gtScore', {
       label: `${symbol} GeckoTerminal score (0–100)`,
       value: i.gtScore,
