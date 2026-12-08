@@ -106,7 +106,8 @@ export async function scanWallet(wallet, { clients, cfg, log = () => {}, now = D
   const quotedMarkUsd = quoted.reduce((s, t) => s + t.markUsd, 0);
   const sellableUsd = quoted.reduce((s, t) => s + t.sellableUsd, 0);
   const fullExitUsd = quoted.reduce((s, t) => s + (t.fullExitUsd ?? 0), 0);
-  const haircutPct = quotedMarkUsd > 0 ? (1 - sellableUsd / quotedMarkUsd) * 100 : 0;
+  // Quotes can come in a hair above the CoinGecko price (SOL often does); that's no haircut, not a negative one ("-0%").
+  const haircutPct = quotedMarkUsd > 0 ? Math.max(0, (1 - sellableUsd / quotedMarkUsd) * 100) : 0;
 
   Object.assign(w.mark, { value: markUsd, display: fmtUsd(markUsd), inputs: tokens.map((t) => t.factIds.mark) });
   Object.assign(w.sellable, { value: sellableUsd, display: fmtUsd(sellableUsd), inputs: quoted.map((t) => t.factIds.sellable) });
