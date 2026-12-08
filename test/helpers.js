@@ -138,7 +138,7 @@ const MARKET = {
 const raw = (ui, decimals) => String(BigInt(Math.round(ui * 10 ** Math.min(decimals, 6))) * 10n ** BigInt(Math.max(0, decimals - 6)));
 
 /** A fake set of clients with a realistic mix of positions. */
-export function fakeClients({ thinLiquidity = 8_000, holderAmount = 5_000_000, holdersUpdatedAt = T0, quoteError = false, listed = [] } = {}) {
+export function fakeClients({ thinLiquidity = 8_000, holderAmount = 5_000_000, holdersUpdatedAt = T0, quoteError = false, listed = [], drop = [], scale = {} } = {}) {
   MARKET[MINTS.THIN].depthUsd = thinLiquidity;
   const holdings = [
     { mint: WSOL, ui: 2, native: true },
@@ -148,7 +148,10 @@ export function fakeClients({ thinLiquidity = 8_000, holderAmount = 5_000_000, h
     { mint: MINTS.DEAD, ui: 30_000 },
     { mint: MINTS.DUST, ui: 10_000 },
     { mint: MINTS.NOPRICE, ui: 42 },
-  ].map((h) => {
+  ]
+    .filter((h) => !drop.includes(h.mint))
+    .map((h) => ({ ...h, ui: h.ui * (scale[h.mint] ?? 1) }))
+    .map((h) => {
     const d = MARKET[h.mint]?.decimals ?? 6;
     return { mint: h.mint, decimals: d, program: h.native ? 'native' : 'spl-token', accounts: 1, native: Boolean(h.native), rawAmount: raw(h.ui, d), uiAmount: h.ui };
   });

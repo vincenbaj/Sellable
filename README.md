@@ -18,7 +18,7 @@ It also checks **before you buy**: give it a token and an amount ("$500 of this"
 **Demo video:** _add your YouTube / Loom / X link here_
 **Live demo:** _add your deployed URL here (or "run locally", see below)_
 
-| Wallet verdict | Position detail | Watch alerts |
+| Check before you buy | Position detail | Explained alert |
 |---|---|---|
 | ![verdict](docs/screenshots/verdict.png) | ![position](docs/screenshots/position.png) | ![alerts](docs/screenshots/alerts.png) |
 
@@ -50,7 +50,7 @@ npm run scan -- <WALLET> --facts    # also list every figure with its source
 npm run scan -- <WALLET> --json     # full machine-readable report
 npm run check -- <TOKEN> --usd 500  # before you buy: round trip on $500 of a token
 npm run watch -- <WALLET>           # rescan every 5 min and alert on changes
-npm test                            # 54 offline tests (parsers, sellable search, grounding, alerts, checks, pipeline)
+npm test                            # 57 offline tests (parsers, sellable search, grounding, alerts, checks, pipeline)
 ```
 
 Keys:
@@ -113,6 +113,8 @@ wallet ──► Solana RPC: balances + mint state
 | `TOKEN_SELLABLE_DROP` | a position's sellable value down ≥ 20% |
 | `WHALE_SELL` / `WHALE_EXIT` | a top holder's balance down ≥ 10%, or a top-10 holder drops off the list |
 | `NEW_RISK` | a new high-severity flag (e.g. a route disappears, freeze authority appears) |
+
+Every wallet-level alert explains **why** the value moved, position by position: a token **left the wallet** or its **balance changed** (you moved or sold it), its **price fell**, or **less is sellable at the same price** (the pool got thinner). Drops you caused yourself are reported as calm info notes; market and liquidity drops stay high severity. Per-token drops are measured per token held, so selling part of a position doesn't count as a market drop.
 
 Alerts go to the console, `data/alerts.jsonl`, the web UI, and Telegram if configured.
 

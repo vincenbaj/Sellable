@@ -20,6 +20,7 @@ export function toSnapshot(report) {
         t.mint,
         {
           symbol: t.symbol,
+          balance: t.balance,
           markUsd: t.markUsd,
           sellableUsd: t.sellableUsd,
           liquidityUsd: t.liquidityUsd,
@@ -36,6 +37,49 @@ export function toSnapshot(report) {
 }
 
 const hhmm = (iso) => (iso ? `${iso.slice(11, 16)} UTC` : 'earlier');
+const money = (d) => `${d < 0 ? '−' : '+'}${fmtUsd(Math.abs(d))}`;
+
+/**
+ * Why did the sellable value move? Per position, between two snapshots:
+ *   balance   – tokens left or arrived (you moved, sold or bought them)
+ *   price     – the CoinGecko price fell
+ *   liquidity – same balance, same price, but less of it is sellable (pool got thinner)
+ */
+export function explainChanges(prev, curr) {
+  const mints = new Set([...Object.keys(prev.tokens), ...Object.keys(curr.tokens)]);
+  const out = [];
+  for (const mint of mints) {
+    const p = prev.tokens[mint];
+    const c = curr.tokens[mint];
+    const delta = (c?.sellableUsd ?? 0) - (p?.sellableUsd ?? 0);
+    if (Math.abs(delta) < 0.01) continue;
+    const symbol = (c ?? p).symbol;
+    let cause;
+    let reason;
+    if (p && !c) {
+      cause = 'balance';
+      reason = `${symbol} left the wallet`;
+    } else if (!p && c) {
+      cause = 'balance';
+      reason = `${symbol} arrived in the wallet`;
+    } else {
+      const balDrop = p.balance > 0 && c.balance != null ? pctDrop(p.balance, c.balance) : 0;
+      const markDrop = pctDrop(p.markUsd / (p.balance || 1), c.markUsd / (c.balance || 1));
+      if (Math.abs(balDrop) >= 5) {
+        cause = 'balance';
+        reason = balDrop > 0 ? `${symbol} balance down ${fmtPct(balDrop, 0)}` : `${symbol} balance up ${fmtPct(-balDrop, 0)}`;
+      } else if (markDrop >= 5) {
+        cause = 'price';
+        reason = `${symbol} price down ${fmtPct(markDrop, 0)}`;
+      } else {
+        cause = 'liquidity';
+        reason = delta < 0 ? `less ${symbol} is sellable at the same price` : `more ${symbol} is sellable`;
+      }
+    }
+    out.push({ mint, symbol, delta, cause, reason });
+  }
+  return out.sort((a, b) => a.delta - b.delta);
+}
 
 export function diffSnapshots(prev, curr, th) {
   const alerts = [];
@@ -43,14 +87,26 @@ export function diffSnapshots(prev, curr, th) {
   const push = (a) => alerts.push({ wallet: curr.wallet, at: curr.at, ...a });
   const was = `${hhmm(prev.at)}`;
 
-  // Whole wallet: sellable value dropped.
+  // Whole wallet: sellable value dropped. Say why, position by position.
+  const changes = explainChanges(prev, curr);
   const wDrop = pctDrop(prev.totals.sellableUsd, curr.totals.sellableUsd);
   if (prev.totals.sellableUsd >= 10 && wDrop >= th.sellableDropPct) {
+    const losses = changes.filter((x) => x.delta < 0);
+    const selfInflicted = losses.length > 0 && losses.every((x) => x.cause === 'balance');
+    const why = losses
+      .slice(0, 3)
+      .map((x) => `${x.reason} (${money(x.delta)})`)
+      .join('; ');
     push({
       type: 'WALLET_SELLABLE_DROP',
-      severity: 'high',
-      title: 'Your sellable value dropped',
-      message: `Sellable now: ${fmtUsd(curr.totals.sellableUsd)} (was ${fmtUsd(prev.totals.sellableUsd)} at ${was}), down ${fmtPct(wDrop, 0)}. Mark value: ${fmtUsd(curr.totals.markUsd)}.`,
+      severity: selfInflicted ? 'info' : 'high',
+      cause: selfInflicted ? 'balance' : losses[0]?.cause ?? 'unknown',
+      title: selfInflicted ? `Sellable value down ${fmtPct(wDrop, 0)}: tokens moved out` : 'Your sellable value dropped',
+      message:
+        `Sellable now: ${fmtUsd(curr.totals.sellableUsd)} (was ${fmtUsd(prev.totals.sellableUsd)} at ${was}), down ${fmtPct(wDrop, 0)}.` +
+        (why ? ` Why: ${why}.` : '') +
+        (selfInflicted ? ' Nothing changed in the market for the positions you still hold.' : ''),
+      changes: losses.slice(0, 5),
       before: prev.totals.sellableUsd,
       after: curr.totals.sellableUsd,
       links: [{ label: 'Wallet on Solscan', url: solscanAccount(curr.wallet) }],
@@ -81,7 +137,9 @@ export function diffSnapshots(prev, curr, th) {
     }
 
     // Position's sellable value dropped (and the liquidity alert didn't already explain it).
-    const sDrop = pctDrop(p.sellableUsd, c.sellableUsd);
+    // Measured per token held, so moving or selling part of a position doesn't count as a market drop.
+    const perUnit = (x) => (x.balance > 0 && x.sellableUsd != null ? x.sellableUsd / x.balance : x.sellableUsd);
+    const sDrop = p.balance > 0 && c.balance > 0 ? pctDrop(perUnit(p), perUnit(c)) : pctDrop(p.sellableUsd, c.sellableUsd);
     if (p.sellableUsd >= 10 && c.sellableUsd != null && sDrop >= th.sellableDropPct && !alerts.some((a) => a.mint === mint)) {
       push({
         type: 'TOKEN_SELLABLE_DROP',

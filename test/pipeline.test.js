@@ -192,3 +192,35 @@ test('native SOL carries no holder, score or pool-age facts (those describe wrap
   assert.ok(sol.factIds.liquidity, 'liquidity is still reported');
   assert.deepEqual(sol.errors, [], 'skipped lookups are not errors');
 });
+
+test('watch: a drop you caused (tokens moved out) is explained and kept calm', async () => {
+  const { explainChanges } = await import('../src/agent/watch.js');
+  const before = toSnapshot(await scan());
+  const after = toSnapshot(await scan({ drop: [MINTS.DEEP] })); // DEEP (~$2,000 sellable) moved to another wallet
+  const alerts = diffSnapshots(before, after, testConfig().watch);
+  const w = alerts.find((a) => a.type === 'WALLET_SELLABLE_DROP');
+  assert.ok(w, 'wallet drop alert fires');
+  assert.equal(w.severity, 'info');
+  assert.match(w.title, /tokens moved out/);
+  assert.match(w.message, /DEEP left the wallet \(−\$1,99\d\)/);
+  assert.match(w.message, /Nothing changed in the market/);
+  const ch = explainChanges(before, after);
+  assert.equal(ch[0].cause, 'balance');
+});
+
+test('watch: selling half a position is not reported as a market drop for that token', async () => {
+  const before = toSnapshot(await scan());
+  const after = toSnapshot(await scan({ scale: { [MINTS.DEEP]: 0.5 } }));
+  const alerts = diffSnapshots(before, after, testConfig().watch);
+  assert.ok(!alerts.some((a) => a.type === 'TOKEN_SELLABLE_DROP' && a.mint === MINTS.DEEP), JSON.stringify(alerts.map((a) => a.type)));
+});
+
+test('watch: a liquidity pull stays a high-severity alarm and names the cause', async () => {
+  const before = toSnapshot(await scan());
+  const after = toSnapshot(await scan({ thinLiquidity: 500 }));
+  const alerts = diffSnapshots(before, after, { ...testConfig().watch, sellableDropPct: 5 });
+  const w = alerts.find((a) => a.type === 'WALLET_SELLABLE_DROP');
+  assert.ok(w);
+  assert.equal(w.severity, 'high');
+  assert.match(w.message, /less THIN is sellable at the same price/);
+});
