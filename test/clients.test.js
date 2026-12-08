@@ -135,3 +135,40 @@ test("API errors carry the provider's own reason", async () => {
   const f = mockFetch(() => ({ status: 400, body: { type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low' } } }));
   await assert.rejects(fetchJson('https://x.test/c', { fetchImpl: f, retries: 0 }), /400 .*: Your credit balance is too low/);
 });
+
+test('Jupiter: a token that only trades against a minor token is quoted through it, and marked', async () => {
+  const GP = 'HTmQz7My6MehV7bjhJ6jde8nDND1yvsz68d24LP7YgUQ', GLDX = 'Xsv9hRk1z5ystj9MhnA7Lq4vjSsLwzL2nxrwmwtD3re';
+  const f = mockFetch((url) =>
+    url.includes('restrictIntermediateTokens=true')
+      ? { status: 400, body: { error: 'No routes found', errorCode: 'COULD_NOT_FIND_ANY_ROUTE' } }
+      : { body: { inAmount: '211', outAmount: '130000', contextSlot: 9, routePlan: [
+          { swapInfo: { label: 'Raydium', inputMint: GP, outputMint: GLDX } },
+          { swapInfo: { label: 'Raydium CLMM', inputMint: GLDX, outputMint: USDC } },
+        ] } },
+  );
+  let t = 0;
+  const jup = createJupiter({ baseUrl: 'https://lite-api.jup.ag/swap/v1', rps: 100, fetchImpl: f, now: () => t });
+  const q = await jup.quote({ inputMint: GP, amount: '211' });
+  assert.equal(q.routed, true);
+  assert.equal(q.unrestricted, true);
+  assert.deepEqual(q.via, [GLDX]);
+  assert.equal(f.calls.length, 2, 'asked once restricted, once without');
+  assert.match(f.calls[1].url, /restrictIntermediateTokens=false/);
+
+  // the next quote for the same pair skips the restricted search that just failed
+  await jup.quote({ inputMint: GP, amount: '100' });
+  assert.equal(f.calls.length, 3);
+  // ...but only for a while
+  t += 11 * 60_000;
+  await jup.quote({ inputMint: GP, amount: '100' });
+  assert.equal(f.calls.length, 5);
+});
+
+test('Jupiter: when neither search finds a route, the answer is "no route" with the original reason', async () => {
+  const f = mockFetch(() => ({ status: 400, body: { error: 'No routes found', errorCode: 'COULD_NOT_FIND_ANY_ROUTE' } }));
+  const jup = createJupiter({ baseUrl: 'https://lite-api.jup.ag/swap/v1', rps: 100, fetchImpl: f });
+  const q = await jup.quote({ inputMint: WSOL, amount: '5' });
+  assert.equal(q.routed, false);
+  assert.equal(q.reason, 'COULD_NOT_FIND_ANY_ROUTE');
+  assert.equal(f.calls.length, 2);
+});

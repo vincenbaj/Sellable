@@ -361,8 +361,19 @@ export function analyzeToken(ctx) {
   }
 
   // --- flags ---
+  const minor = (sell.quotes ?? []).filter((q) => q.routed && q.unrestricted);
+  if (minor.length) {
+    const via = [...new Set(minor.flatMap((q) => q.via ?? []))].map(shortAddr);
+    flag(
+      'MINOR_ROUTE',
+      'info',
+      'Sells through a less common token',
+      `Jupiter has no route for ${symbol} through SOL, USDC or USDT, so these quotes go through ${via.length ? via.join(', ') : 'another token'} first. They're real quotes, but they also depend on that token's pools.`,
+      [f.sellable],
+    );
+  }
   if (sell.method === 'none') {
-    flag('NO_ROUTE', 'high', 'No sell route', `Jupiter found no route to sell ${symbol} for USDC.`, [f.sellable]);
+    flag('NO_ROUTE', 'high', 'No sell route', `Jupiter found no route to sell ${symbol} for USDC, not even through less common tokens.`, [f.sellable]);
   } else if (sell.method === 'jupiter' && f.smallSaleLoss) {
     flag(
       'ILLIQUID',

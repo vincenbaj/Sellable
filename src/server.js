@@ -6,7 +6,7 @@ import { ROOT } from './config.js';
 import { CHECK_LIMITS } from './agent/check.js';
 import { runAgent, runCheck } from './agent/index.js';
 import { stateStore, watchOnce } from './agent/watch.js';
-import { isSolanaAddress, pLimit } from './lib/util.js';
+import { isSolanaAddress, pLimit, shortAddr } from './lib/util.js';
 import { alertToTelegramHtml } from './notify/telegram.js';
 import { renderMarkdown } from './render.js';
 
@@ -19,15 +19,27 @@ export function startServer({ cfg, clients, llm, telegram }) {
   const progress = new Map(); // wallet -> string[]
   const watchers = new Map(); // wallet -> { timer, intervalSec, lastRun, lastError }
   const queue = pLimit(1); // one scan at a time keeps us inside API rate limits
+  let running = null; // key of the job holding the queue, so a waiting job can say what it waits for
+  const describe = (key) =>
+    key.startsWith('check:') ? `a check of ${shortAddr(key.split(':')[1])}`
+      : key.startsWith('watch:') ? `a watch scan of ${shortAddr(key.slice(6))}`
+      : `a scan of wallet ${shortAddr(key)}`;
 
   // One cached, de-duplicated, queued job per key (a wallet address, or "check:<mint>:<usd>").
   function runCached(key, job, { refresh = false } = {}) {
     const hit = cache.get(key);
     if (!refresh && hit && Date.now() - hit.at < CACHE_MS) return Promise.resolve(hit.report);
     if (inflight.has(key)) return inflight.get(key);
-    progress.set(key, ['Queued']);
+    progress.set(key, [running ? `Queued: waiting for ${describe(running)} to finish` : 'Queued']);
     const log = (line) => progress.get(key)?.push(String(line).trim());
-    const p = queue(() => job(log))
+    const p = queue(async () => {
+      running = key;
+      try {
+        return await job(log);
+      } finally {
+        running = null;
+      }
+    })
       .then((report) => {
         cache.set(key, { at: Date.now(), report });
         return report;

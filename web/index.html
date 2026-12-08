@@ -66,11 +66,10 @@
   .verdict .gets { font-weight: 850; font-stretch: 70%; font-size: clamp(52px, 9.5vw, 108px); line-height: .92; letter-spacing: -0.03em; color: var(--jade); }
   .verdict .gets.bad { color: var(--rasp); }
   .verdict .sub { margin-top: 10px; font-size: 16px; }
-  .wallbar { margin: 26px 0 6px; height: 22px; display: flex; border: 1.5px solid var(--ink); border-radius: 2px; overflow: hidden; background: var(--paper); }
-  .wallbar .seg { height: 100%; display: flex; border-right: 2px solid var(--paper); }
-  .wallbar .seg:last-child, .walllabels span:last-child { border-right: 0; }
-  .walllabels { display: flex; margin: 0 0 14px; font-size: 13px; line-height: 1.3; color: var(--steel); }
-  .walllabels span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 8px; border-right: 2px solid transparent; }
+  .wallbar { margin: 26px 0 6px; height: 22px; display: flex; gap: 5px; }
+  .wallbar .seg { height: 100%; display: flex; min-width: 6px; border: 1.5px solid var(--ink); border-radius: 2px; overflow: hidden; background: var(--paper); }
+  .walllabels { display: flex; gap: 5px; margin: 0 0 14px; font-size: 13px; line-height: 1.3; color: var(--steel); }
+  .walllabels span { min-width: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: solid transparent; border-width: 0 1.5px; }
   .walllabels b { color: var(--ink); font-weight: 650; }
   .legend { display: flex; gap: 22px; font-size: 14px; color: var(--steel); flex-wrap: wrap; }
   .sw { display: inline-block; width: 14px; height: 10px; margin-right: 6px; vertical-align: 0; border: 1px solid var(--ink); }
@@ -223,6 +222,7 @@
       <span><i class="sw fill"></i><span id="legFill">Sellable now</span></span>
       <span><i class="sw gap"></i><span id="legGap">Not sellable within the slippage cap</span></span>
       <span id="legUnq"><i class="sw unq"></i>Not quoted</span>
+      <span id="legBlocks">Each block is one position, sized by its value</span>
     </div>
 
     <h2 id="posTitle">Positions</h2>
@@ -399,6 +399,7 @@ function renderCheck() {
   $('legFill').textContent = 'Back in USDC';
   $('legGap').textContent = 'Lost on the round trip';
   $('legUnq').hidden = true;
+  $('legBlocks').hidden = true;
   $('posTitle').textContent = 'Sell quotes and risks';
   $('posLede').textContent = 'Each dot is a live Jupiter sell quote for part of what you would receive. Flags come from CoinGecko onchain data and the mint onchain.';
   $('rows').innerHTML = rowHtml(t);
@@ -478,6 +479,7 @@ function render() {
   $('wallbar').setAttribute('aria-label', `${F(w.sellable)?.display ?? '$0'} sellable of ${F(w.mark)?.display ?? '$0'}`);
   $('legGap').textContent = `Not sellable within ${F(w.cap)?.display ?? 'the'} slippage${F(w.cap) ? '' : ' cap'}`;
   $('legUnq').hidden = !r.tokens.some((t) => t.sellableUsd == null);
+  $('legBlocks').hidden = segs.length < 2;
 
   const extra = [];
   const plural = (k, one, many) => `${k} ${k === 1 ? one : many}`;

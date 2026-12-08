@@ -11,13 +11,23 @@ const settle = (p) => p.then((v) => ({ ok: true, v }), (e) => ({ ok: false, e })
 export async function scanWallet(wallet, { clients, cfg, log = () => {}, now = Date.now() }) {
   if (!isSolanaAddress(wallet)) throw new Error(`Not a valid Solana address: ${wallet}`);
   const { coingecko, solana, jupiter } = clients;
-  const { slippageCapPct: cap, minPositionUsd, maxTokens } = cfg.analysis;
+  const { slippageCapPct: cap, minPositionUsd, maxTokens, maxBalances = 3000 } = cfg.analysis;
   const errors = [];
   const startedAt = new Date(now).toISOString();
 
   // 1. Wallet balances straight from the chain.
   log('Reading balances from Solana RPC');
   const { holdings, slot, fetchedAt: holdingsAt } = await solana.getHoldings(wallet);
+  if (holdings.length > maxBalances) {
+    // Pricing goes 100 tokens per CoinGecko call, one call after another: 180,000 tokens would take
+    // ~1,800 calls and many minutes before a single sell quote. Stop early and say why.
+    const n = holdings.length.toLocaleString('en-US');
+    throw new Error(
+      `This wallet holds ${n} different tokens, which usually means an exchange, a program or a wallet flooded with airdrop spam. ` +
+        `Sellable is built for personal wallets and prices up to ${maxBalances.toLocaleString('en-US')} tokens per scan (MAX_BALANCES), ` +
+        `so it stopped instead of making about ${Math.ceil(holdings.length / 100).toLocaleString('en-US')} CoinGecko calls.`,
+    );
+  }
 
   // 2. One batched CoinGecko call prices everything.
   log(`Pricing ${holdings.length} balances with CoinGecko`);

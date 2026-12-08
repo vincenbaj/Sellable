@@ -50,7 +50,7 @@ npm run scan -- <WALLET> --facts    # also list every figure with its source
 npm run scan -- <WALLET> --json     # full machine-readable report
 npm run check -- <TOKEN> --usd 500  # before you buy: round trip on $500 of a token
 npm run watch -- <WALLET>           # rescan every 5 min and alert on changes
-npm test                            # 60 offline tests (parsers, sellable search, grounding, alerts, checks, pipeline)
+npm test                            # 63 offline tests (parsers, sellable search, grounding, alerts, checks, pipeline)
 ```
 
 Keys:
@@ -83,7 +83,7 @@ Requests are rate-limited to stay under the Analyst plan's 500 calls/min and cac
 - **Wallet reads from Solana RPC**: `getBalance` and `getTokenAccountsByOwner` (jsonParsed) for both the SPL Token program and **Token-2022**, merged per mint.
 - **Onchain mint checks**: `getMultipleAccounts` (jsonParsed) reads each mint's **mint authority**, **freeze authority**, and the risky Token-2022 extensions **permanent delegate** and **transfer fee**. The chain is the source of truth for these. GeckoTerminal's values are only a fallback.
 - **Wallet or program?** Sellable checks whether each authority address lies on the ed25519 curve. A regular wallet (on-curve) means one private key can mint, freeze or seize at will: a **high** risk. A program-derived address (off-curve) means a bridge, multisig or protocol controls it: **medium**. Tokens listed on CoinGecko get an **info** note instead.
-- **Jupiter routing across Solana DEXes**: `GET /swap/v1/quote` for selling the token into USDC at several sizes. The "sellable" number is always a real routed quote, recorded with its context slot.
+- **Jupiter routing across Solana DEXes**: `GET /swap/v1/quote` for selling the token into USDC at several sizes. The "sellable" number is always a real routed quote, recorded with its context slot. Quotes first ask for routes through well-traded tokens only (`restrictIntermediateTokens=true`); a token that only trades against a less common token (GP trades against GLDx) is asked again without that restriction, and its quotes are flagged with the token they pass through. "No sell route" means neither search found one.
 - **Solscan links** for the wallet, each mint and each top holder, so every onchain figure can be checked in an explorer.
 
 Sellable is read-only. It never asks for keys or signs anything.
@@ -143,6 +143,7 @@ docs/DEMO.md          3-minute demo script
 
 - Sellable values use quotes into USDC at scan time. Markets move, and a quote is not a fill.
 - Only the top 12 positions worth $5 or more are analysed by default (`MAX_TOKENS`, `MIN_POSITION_USD`).
+- Wallets holding more than 3,000 different tokens (exchanges, programs, airdrop-spam wallets) are refused with an explanation instead of spending minutes on pricing calls (`MAX_BALANCES`).
 - CoinGecko's holder data is in beta. Whale alerts only compare snapshots when CoinGecko has refreshed it.
 - Not financial advice. Sellable describes liquidity risk. It doesn't tell you what to buy or sell.
 

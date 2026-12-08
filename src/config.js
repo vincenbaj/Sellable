@@ -47,6 +47,7 @@ export function loadConfig() {
       slippageCapPct: num('SLIPPAGE_CAP_PCT', 5),
       minPositionUsd: num('MIN_POSITION_USD', 5),
       maxTokens: num('MAX_TOKENS', 12),
+      maxBalances: num('MAX_BALANCES', 3000), // wallets with more distinct tokens are refused (exchanges, programs, airdrop spam)
       topHolders: num('TOP_HOLDERS', 20),
       maxQuotesPerToken: num('MAX_QUOTES_PER_TOKEN', 5),
     },

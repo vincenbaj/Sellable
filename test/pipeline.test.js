@@ -224,3 +224,15 @@ test('watch: a liquidity pull stays a high-severity alarm and names the cause', 
   assert.equal(w.severity, 'high');
   assert.match(w.message, /less THIN is sellable at the same price/);
 });
+
+test('scan: a wallet with too many different tokens stops early with a reason, before any pricing call', async () => {
+  const clients = fakeClients();
+  let priceCalls = 0;
+  const tokenPrices = clients.coingecko.tokenPrices.bind(clients.coingecko);
+  clients.coingecko.tokenPrices = (...a) => { priceCalls++; return tokenPrices(...a); };
+  await assert.rejects(
+    scanWallet(WALLET, { clients, cfg: testConfig({ maxBalances: 2 }), now: NOW }),
+    /holds \d+ different tokens.*up to 2 tokens per scan/s,
+  );
+  assert.equal(priceCalls, 0);
+});
