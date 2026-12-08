@@ -33,8 +33,8 @@ People holding tokens from pump.fun, new Raydium/Meteora pools and other long-ta
 Requires **Node.js 20.12+**. No npm dependencies to install.
 
 ```bash
-git clone https://github.com/<you>/sellable.git
-cd sellable
+git clone https://github.com/vincenbaj/Sellable.git
+cd Sellable
 cp .env.example .env        # add COINGECKO_API_KEY (and optionally JUPITER_API_KEY, SOLANA_RPC_URL)
 npm run doctor              # checks every key and API connection
 npm run scan -- <WALLET>    # one-off analysis in the terminal (+ Markdown report in data/reports/)
