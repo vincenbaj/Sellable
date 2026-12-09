@@ -48,11 +48,11 @@ About 420 spoken words: roughly 2½ minutes of talking, leaving time for clicks 
 > Same $500 into KLED: about a [1%] round trip. Same tool, very different exits.
 
 ### 4 · Proof (1:05–1:25) · Execution
-**Screen:** tab 4 (Jupiter's swap page with the same trade).
+**Screen:** tab 4 (Jupiter's swap page with the same $500 → ACAT trade); point at the amount of ACAT it would give you.
 
-> Are these numbers real? Here's the same trade in Jupiter's own app, and it matches within a fraction of a percent.
+> Are these numbers real? Here's the same trade in Jupiter's own app. It gives the same amount of ACAT as Sellable's quote, within a fraction of a percent. And the round trip, $500 in and [$349] back, is real quotes from start to finish.
 
-Only say "matches" if it does on the day. Otherwise say "it lines up with what Sellable showed".
+Point at the token amount, not Jupiter's percentage: Jupiter values the token at its own price, while Sellable's entry loss is measured against CoinGecko's price, so those percentages can differ even when the trade matches.
 
 **Screen:** still on Jupiter's page.
 

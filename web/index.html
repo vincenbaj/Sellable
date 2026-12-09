@@ -392,7 +392,7 @@ function renderCheck() {
   } else {
     $('gets').textContent = F(ids.fullExit).display;
     $('gets').classList.toggle('bad', r.check.roundTripLossPct >= 20);
-    $('getsSub').innerHTML = `${esc(F(c.roundTripLoss).display)} round-trip loss ${cite(c.roundTripLoss)}, of which ${esc(F(c.entryLoss).display)} on entry ${cite(c.entryLoss)}<br><span class="muted">Within ${esc(F(r.walletFactIds.cap).display)} slippage you could sell back ${esc(F(ids.sellable).display)} ${cite(ids.sellable)}</span>`;
+    $('getsSub').innerHTML = `${esc(F(c.roundTripLoss).display)} round-trip loss ${cite(c.roundTripLoss)}, of which ${esc(F(c.entryLoss).display)} on entry vs the CoinGecko price ${cite(c.entryLoss)}<br><span class="muted">Within ${esc(F(r.walletFactIds.cap).display)} slippage you could sell back ${esc(F(ids.sellable).display)} ${cite(ids.sellable)}</span>`;
   }
   const back = t.method === 'jupiter' ? Math.max(0, Math.min(1, t.fullExitUsd / r.check.spendUsd)) : 0;
   $('wallbar').innerHTML = `<div class="seg" style="flex:1"><div class="fill" style="flex:${back}"></div><div class="gap" style="flex:${1 - back}"></div></div>`;

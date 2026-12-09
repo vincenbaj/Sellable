@@ -83,7 +83,7 @@ function renderCheckTerminal(report, opts) {
   out.push('');
   out.push(`  You'd spend               ${c.bold(lpad(fact(cf.spend).display, 14))}  ${c.dim(`[${cf.spend}]`)}`);
   out.push(`  You'd receive             ${lpad(fact(ids.balance).display, 14)}  ${c.dim(`[${ids.balance}] worth ${fact(ids.mark).display} at the CoinGecko price [${ids.mark}]`)}`);
-  out.push(`  Lost on entry             ${lossColor(report.check.entryLossPct)(lpad(fact(cf.entryLoss).display, 14))}  ${c.dim(`[${cf.entryLoss}]`)}`);
+  out.push(`  Lost on entry             ${lossColor(report.check.entryLossPct)(lpad(fact(cf.entryLoss).display, 14))}  ${c.dim(`[${cf.entryLoss}] vs the CoinGecko price; Jupiter's own price can differ`)}`);
   if (t.method === 'none') {
     out.push(`  Sell it all straight back ${c.red(lpad('no route', 14))}  ${c.dim(`[${ids.sellable}] Jupiter can't sell it back for USDC`)}`);
   } else if (ids.fullExit) {
@@ -148,7 +148,7 @@ export function renderMarkdown(report) {
     out.push(`| You'd spend | ${fact(cf.spend).display} | ${cf.spend} |`);
     out.push(`| You'd receive | ${fact(t.factIds.balance).display} | ${t.factIds.balance} |`);
     out.push(`| Worth at the CoinGecko price | ${fact(t.factIds.mark).display} | ${t.factIds.mark} |`);
-    out.push(`| Lost on entry | ${fact(cf.entryLoss).display} | ${cf.entryLoss} |`);
+    out.push(`| Lost on entry (vs the CoinGecko price) | ${fact(cf.entryLoss).display} | ${cf.entryLoss} |`);
     if (t.factIds.fullExit) out.push(`| Selling it all straight back | **${fact(t.factIds.fullExit).display}** | ${t.factIds.fullExit} |`);
     out.push(`| Round-trip loss | ${fact(cf.roundTripLoss).display} | ${cf.roundTripLoss} |`);
     out.push(`| Sellable within the slippage cap | ${fact(t.factIds.sellable).display} | ${t.factIds.sellable} |`);

@@ -63,7 +63,7 @@ export function formatCheckReply(r, link) {
     lines.push('Jupiter found <b>no route to sell it back</b> for USDC.');
   } else {
     lines.push(`Back if you sold straight away: <b>${fmtUsd(r.totals.fullExitUsd)}</b> (${fmtPct(c.roundTripLossPct, 1)} round-trip loss)`);
-    if (c.entryLossPct != null) lines.push(`Lost on the way in: ${fmtPct(c.entryLossPct, 1)}`);
+    if (c.entryLossPct != null) lines.push(`Lost on the way in (vs the CoinGecko price): ${fmtPct(c.entryLossPct, 1)}`);
     lines.push(`Sells back within ${cap}% slippage: <b>${fmtUsd(r.totals.sellableUsd)}</b>`);
   }
   const w = warnings(t.flags);
