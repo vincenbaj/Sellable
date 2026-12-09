@@ -1,0 +1,49 @@
+name: Tests
+
+# Runs on every push and pull request, from a fresh clone with no .env and no API keys:
+# the same starting point as a judge following the README.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22, 24] # package.json needs Node 20.12 or later
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false # Sellable has no dependencies to install or cache
+
+      - name: Run the 77 offline tests
+        run: npm test
+
+      - name: Start the web app and load it
+        run: |
+          PORT=8787 node src/cli.js serve > serve.log 2>&1 &
+          for i in $(seq 1 20); do
+            curl -fsS http://127.0.0.1:8787/api/config > config.json && break
+            sleep 0.5
+          done
+          if ! [ -s config.json ] || ! curl -fsS -o /dev/null http://127.0.0.1:8787/; then
+            echo "The web app did not answer. Its log:"; cat serve.log; exit 1
+          fi
+          cat config.json
+          echo
+          echo "Home page and /api/config both answered"
+
+      - name: Check the deploy script parses
+        run: bash -n deploy/setup.sh

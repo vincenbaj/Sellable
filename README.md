@@ -1,5 +1,7 @@
 # Sellable
 
+[![Tests](https://github.com/vincenbaj/Sellable/actions/workflows/test.yml/badge.svg)](https://github.com/vincenbaj/Sellable/actions/workflows/test.yml)
+
 **Your wallet shows what your tokens are worth. Sellable shows what you could actually sell them for.**
 
 Sellable is an AI agent for Solana holders of long-tail tokens. Give it a wallet and it:
@@ -55,6 +57,8 @@ npm run check -- <TOKEN> --usd 500  # before you buy: round trip on $500 of a to
 npm run watch -- <WALLET>           # rescan every 5 min and alert on changes
 npm test                            # 77 offline tests (parsers, sellable search, grounding, alerts, checks, pipeline)
 ```
+
+GitHub runs the same tests on Node 20, 22 and 24 after every push, from a fresh clone with no keys, and also starts the web app to check it loads. The badge at the top shows the latest result.
 
 Keys:
 
