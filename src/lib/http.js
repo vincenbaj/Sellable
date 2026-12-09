@@ -12,7 +12,9 @@ export class HttpError extends Error {
 
 /** Remove secrets from URLs before they reach logs, errors or reports. */
 export function redact(url) {
-  return String(url).replace(/([?&](?:x_cg_pro_api_key|x_cg_demo_api_key|api-key|api_key|key)=)[^&]+/gi, '$1***');
+  return String(url)
+    .replace(/([?&](?:x_cg_pro_api_key|x_cg_demo_api_key|api-key|api_key|key)=)[^&]+/gi, '$1***')
+    .replace(/(\/bot)[^/]+/g, '$1***'); // Telegram puts the bot token in the path: /bot<token>/sendMessage
 }
 
 const limiters = new Map();

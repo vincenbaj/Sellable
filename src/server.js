@@ -7,12 +7,13 @@ import { CHECK_LIMITS } from './agent/check.js';
 import { runAgent, runCheck } from './agent/index.js';
 import { stateStore, watchOnce } from './agent/watch.js';
 import { isSolanaAddress, pLimit, shortAddr } from './lib/util.js';
+import { createCheckBot, formatCheckReply, formatWalletReply } from './notify/checkbot.js';
 import { alertToTelegramHtml } from './notify/telegram.js';
 import { renderMarkdown } from './render.js';
 
 const CACHE_MS = 60_000;
 
-export function startServer({ cfg, clients, llm, telegram }) {
+export function startServer({ cfg, clients, llm, telegram, checkBotFetch }) {
   const store = stateStore(cfg.dataDir);
   const cache = new Map(); // wallet -> { at, report }
   const inflight = new Map(); // wallet -> Promise<report>
@@ -57,7 +58,7 @@ export function startServer({ cfg, clients, llm, telegram }) {
   };
   /** Null when this request may go ahead; { status, error } when it would start a job over a limit. Cached or
    *  already-running results never count: only a request that would start new API calls does. */
-  function admit(req, key, refresh = false) {
+  function admit(who, key, refresh = false) {
     const hit = cache.get(key);
     if ((!refresh && hit && Date.now() - hit.at < CACHE_MS) || inflight.has(key)) return null;
     const { maxQueue, jobsPerIpPer10Min: perIp } = cfg.server;
@@ -65,9 +66,8 @@ export function startServer({ cfg, clients, llm, telegram }) {
       return { status: 503, error: 'Sellable is busy with other checks right now. Try again in a minute.' };
     }
     if (perIp > 0) {
-      const ip = clientIp(req);
       const now = Date.now();
-      const recent = (jobsByIp.get(ip) ?? []).filter((t) => now - t < LIMIT_WINDOW_MS);
+      const recent = (jobsByIp.get(who) ?? []).filter((t) => now - t < LIMIT_WINDOW_MS);
       if (recent.length >= perIp) {
         return {
           status: 429,
@@ -75,7 +75,7 @@ export function startServer({ cfg, clients, llm, telegram }) {
         };
       }
       recent.push(now);
-      jobsByIp.set(ip, recent);
+      jobsByIp.set(who, recent);
       if (jobsByIp.size > 5000) for (const [k, v] of jobsByIp) if (!v.some((t) => now - t < LIMIT_WINDOW_MS)) jobsByIp.delete(k);
     }
     return null;
@@ -160,7 +160,7 @@ export function startServer({ cfg, clients, llm, telegram }) {
         const refresh = url.pathname === '/api/check' && url.searchParams.get('refresh') === '1';
         const cached = url.pathname === '/api/report.md' ? cache.get(key)?.report : null;
         if (!cached) {
-          const blocked = admit(req, key, refresh);
+          const blocked = admit(clientIp(req), key, refresh);
           if (blocked) return send(res, blocked.status, { error: blocked.error });
         }
         if (url.pathname === '/api/check') return send(res, 200, await check(mint, usd, { refresh }));
@@ -175,7 +175,7 @@ export function startServer({ cfg, clients, llm, telegram }) {
 
       if (url.pathname === '/api/scan') {
         const refresh = url.searchParams.get('refresh') === '1';
-        const blocked = admit(req, wallet, refresh);
+        const blocked = admit(clientIp(req), wallet, refresh);
         if (blocked) return send(res, blocked.status, { error: blocked.error });
         return send(res, 200, await scan(wallet, { refresh }));
       }
@@ -185,7 +185,7 @@ export function startServer({ cfg, clients, llm, telegram }) {
       if (url.pathname === '/api/report.md') {
         const cached = cache.get(wallet)?.report;
         if (!cached) {
-          const blocked = admit(req, wallet);
+          const blocked = admit(clientIp(req), wallet);
           if (blocked) return send(res, blocked.status, { error: blocked.error });
         }
         const report = cached ?? (await scan(wallet));
@@ -226,6 +226,30 @@ export function startServer({ cfg, clients, llm, telegram }) {
       return send(res, 500, { error: err.message });
     }
   });
+
+  // Telegram check bot: same queue, cache and limits as the website (one budget of API calls).
+  const pageLink = (query) => (cfg.checkBot?.publicUrl ? `${cfg.checkBot.publicUrl}/?${query}` : null);
+  const bot = createCheckBot({
+    token: cfg.checkBot?.token,
+    fetchImpl: checkBotFetch,
+    handle: async (c, from) => {
+      if (!isSolanaAddress(c.address)) throw new Error("that doesn't look like a Solana address.");
+      const who = `tg:${from.id ?? 'unknown'}`;
+      if (c.cmd === 'check') {
+        if (!(c.usd >= CHECK_LIMITS.minUsd && c.usd <= CHECK_LIMITS.maxUsd)) {
+          throw new Error(`pick an amount between $${CHECK_LIMITS.minUsd} and $${CHECK_LIMITS.maxUsd.toLocaleString('en-US')}.`);
+        }
+        const blocked = admit(who, checkKey(c.address, c.usd));
+        if (blocked) throw new Error(blocked.error);
+        return formatCheckReply(await check(c.address, c.usd), pageLink(`mint=${c.address}&usd=${c.usd}`));
+      }
+      const blocked = admit(who, c.address);
+      if (blocked) throw new Error(blocked.error);
+      return formatWalletReply(await scan(c.address), pageLink(`wallet=${c.address}`));
+    },
+  });
+  if (bot) bot.start().then((name) => console.log(`Check bot is answering${name ? ` as @${name}` : ''} on Telegram`));
+  server.on('close', () => bot?.stop());
 
   server.listen(cfg.server.port, cfg.server.host, () => {
     console.log(`Sellable is running at http://${cfg.server.host === '0.0.0.0' ? 'localhost' : cfg.server.host}:${cfg.server.port}`);

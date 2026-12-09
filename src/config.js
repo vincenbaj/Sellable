@@ -63,6 +63,12 @@ export function loadConfig() {
       baseUrl: str('LLM_BASE_URL', llmProvider === 'openai' ? 'https://api.openai.com/v1' : 'https://api.anthropic.com/v1'),
       dailyLimit: num('LLM_DAILY_LIMIT', 0), // briefs written by the LLM per UTC day; 0 = no limit; after that the template writes them
     },
+    // Bot people message for quick checks (/check <token> [usd], /wallet <address>). Separate from the alerts
+    // bot above; run it on one machine only. PUBLIC_URL makes replies link to the full page on the website.
+    checkBot: {
+      token: str('TELEGRAM_CHECK_BOT_TOKEN'),
+      publicUrl: str('PUBLIC_URL').replace(/\/+$/, ''),
+    },
     telegram: {
       botToken: str('TELEGRAM_BOT_TOKEN'),
       chatId: str('TELEGRAM_CHAT_ID'),

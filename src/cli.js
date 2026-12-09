@@ -6,6 +6,7 @@ import { loadConfig } from './config.js';
 import { createClients, createLlm, runAgent, runCheck } from './agent/index.js';
 import { stateStore, watchOnce } from './agent/watch.js';
 import { isSolanaAddress, sleep } from './lib/util.js';
+import { fetchJson } from './lib/http.js';
 import { alertToTelegramHtml, createTelegram } from './notify/telegram.js';
 import { renderMarkdown, renderTerminal } from './render.js';
 import { startServer } from './server.js';
@@ -131,6 +132,16 @@ async function doctor() {
       bad(`Telegram: ${err.message}`);
     }
   } else info('No Telegram bot configured: alerts print to the console and data/alerts.jsonl.');
+
+  if (cfg.checkBot.token) {
+    try {
+      const me = await fetchJson(`https://api.telegram.org/bot${cfg.checkBot.token}/getMe`, { retries: 1 });
+      ok(`Check bot @${me?.result?.username} ready: it answers while \`npm start\` runs`);
+      if (!cfg.checkBot.publicUrl) info('Set PUBLIC_URL (for example http://your-server-ip) so bot replies link to the full page.');
+    } catch (err) {
+      bad(`Check bot (TELEGRAM_CHECK_BOT_TOKEN): ${err.message}`);
+    }
+  }
 }
 
 async function main() {

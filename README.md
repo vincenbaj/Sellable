@@ -13,6 +13,8 @@ Sellable is an AI agent for Solana holders of long-tail tokens. Give it a wallet
 
 It also checks **before you buy**: give it a token and an amount ("$500 of this") and it quotes the buy on Jupiter, then measures how much of what you'd receive you could sell straight back. That shows the round-trip loss and the same risk flags before you spend anything.
 
+The same checks work from **Telegram**: message the bot `/check <token> 500` (or just paste a token address) and it replies in seconds with the round trip, how much sells back within 5%, the top warning, and a link to the full breakdown. `/wallet <address>` does a whole wallet.
+
 > A brief reads like: *Your wallet shows $X at CoinGecko prices, but only $Y can be sold right now within the 5% slippage cap, a Z% haircut [F2, F3, F1, F4].* Each [F#] links to the figure's source.
 
 - **Demo video:** _add your YouTube / Loom / X link here_
@@ -50,7 +52,7 @@ npm run scan -- <WALLET> --facts    # also list every figure with its source
 npm run scan -- <WALLET> --json     # full machine-readable report
 npm run check -- <TOKEN> --usd 500  # before you buy: round trip on $500 of a token
 npm run watch -- <WALLET>           # rescan every 5 min and alert on changes
-npm test                            # 67 offline tests (parsers, sellable search, grounding, alerts, checks, pipeline)
+npm test                            # 73 offline tests (parsers, sellable search, grounding, alerts, checks, pipeline)
 ```
 
 Keys:
@@ -62,6 +64,7 @@ Keys:
 | `SOLANA_RPC_URL` | recommended | Any mainnet RPC (public endpoint works, but is rate-limited) |
 | `LLM_API_KEY` | optional | Anthropic or any OpenAI-compatible API. Without it the brief is written from a template that always passes the grounding check |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | optional | Alerts to Telegram |
+| `TELEGRAM_CHECK_BOT_TOKEN`, `PUBLIC_URL` | optional | A bot people message for `/check` and `/wallet` (create it with @BotFather; run it on one machine only). `PUBLIC_URL` makes replies link to the full page |
 
 ## How CoinGecko API is used
 
