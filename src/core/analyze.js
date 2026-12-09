@@ -3,6 +3,7 @@ import { derived } from './facts.js';
 import { addressKind } from '../lib/curve.js';
 import { daysSince, fmtAmount, fmtDays, fmtPct, fmtSharePct, fmtUsd, shortAddr } from '../lib/util.js';
 import { gtPoolUrl, gtTokenUrl } from '../sources/coingecko.js';
+import { jupiterSwapUrl } from '../sources/jupiter.js';
 import { solscanAccount, solscanToken, USDC } from '../sources/solana.js';
 
 export const THRESHOLDS = {
@@ -476,6 +477,34 @@ export function analyzeToken(ctx) {
   }
   flags.sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity]);
 
+  // --- exit plan: what to do about this position, worded only from the facts above ---
+  let exitPlan = null;
+  const capText = capFact?.display ?? `${cap}%`;
+  const ids = (...xs) => xs.filter(Boolean).map((x) => x.id);
+  if (sell.method === 'none') {
+    exitPlan = {
+      kind: 'no-route',
+      steps: [{ text: `Jupiter has no route from ${symbol} to USDC right now, so there is nothing to sell into. Check again later in case liquidity comes back.`, factIds: ids(f.sellable) }],
+    };
+  } else if (sell.method !== 'par' && f.sellable) {
+    if ((sharePct ?? 0) >= 95) {
+      exitPlan = { kind: 'one-go', steps: [{ text: `One sale is enough: selling all of it stays within the ${capText} slippage cap.`, factIds: ids(f.sellable, capFact) }] };
+    } else {
+      const steps = [{ text: `Sell about ${f.sellable.display} ${balanceSpec ? 'straight away' : 'now'}: that much stays within the ${capText} slippage cap.`, factIds: ids(f.sellable, capFact) }];
+      if (f.daysToExit && f.volume24h) {
+        const about = f.daysToExit.value >= 1 ? 'about ' : '';
+        steps.push({
+          text: `Spread the rest out. Selling no more than 10% of the ${f.volume24h.display} traded per day, a full exit takes ${about}${f.daysToExit.display}.`,
+          factIds: ids(f.volume24h, f.daysToExit),
+        });
+      } else {
+        steps.push({ text: 'Spread the rest over several smaller sales.', factIds: [] });
+      }
+      steps.push({ text: 'Check again before each sale: pools and prices move.', factIds: [] });
+      exitPlan = { kind: 'staged', steps };
+    }
+  }
+
   const holderList = holders?.data?.holders ?? [];
   return {
     mint,
@@ -512,11 +541,13 @@ export function analyzeToken(ctx) {
     holdersUpdatedAt: holders?.data?.lastUpdatedAt ?? null,
     quotes: sell.quotes.map(({ fraction, inUsd, outUsd, routed, slippagePct, route, contextSlot }) => ({ fraction, inUsd, outUsd, routed, slippagePct, route, contextSlot })),
     flags,
+    exitPlan,
     factIds: Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v.id])),
     links: {
       geckoterminal: gtTokenUrl(mint),
       solscan: solscanToken(mint),
       topPool: top ? gtPoolUrl(top.address) : null,
+      jupiter: mint === USDC ? null : jupiterSwapUrl(mint, USDC), // sell this token for USDC
     },
     errors,
   };

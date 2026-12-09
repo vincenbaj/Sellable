@@ -9,7 +9,8 @@ Sellable is an AI agent for Solana holders of long-tail tokens. Give it a wallet
 3. asks **Jupiter** for real sell quotes at several sizes to find how much you can sell before losing more than 5% to slippage,
 4. checks liquidity, 24h volume, holder concentration, pool age, GeckoTerminal score, and the token's mint/freeze authority onchain,
 5. writes a short brief where **every figure cites the fact it came from**, and rejects any text (including LLM output) that uses a number it can't trace,
-6. keeps watching and alerts you (console, web UI, Telegram) when liquidity is pulled, a top holder sells, or your sellable value drops.
+6. turns that into an **exit plan** per position: what sells now within the cap, and how long the rest takes at no more than 10% of daily volume, with a button that opens the sale on Jupiter (Sellable itself never signs or trades),
+7. keeps watching and alerts you (console, web UI, Telegram) when liquidity is pulled, a top holder sells, or your sellable value drops.
 
 It also checks **before you buy**: give it a token and an amount ("$500 of this") and it quotes the buy on Jupiter, then measures how much of what you'd receive you could sell straight back. That shows the round-trip loss and the same risk flags before you spend anything.
 
@@ -52,7 +53,7 @@ npm run scan -- <WALLET> --facts    # also list every figure with its source
 npm run scan -- <WALLET> --json     # full machine-readable report
 npm run check -- <TOKEN> --usd 500  # before you buy: round trip on $500 of a token
 npm run watch -- <WALLET>           # rescan every 5 min and alert on changes
-npm test                            # 73 offline tests (parsers, sellable search, grounding, alerts, checks, pipeline)
+npm test                            # 77 offline tests (parsers, sellable search, grounding, alerts, checks, pipeline)
 ```
 
 Keys:

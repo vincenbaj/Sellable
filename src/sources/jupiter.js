@@ -6,6 +6,9 @@ import { USDC } from './solana.js';
 
 export const USDC_DECIMALS = 6;
 
+/** Jupiter's swap page with the pair filled in. The user enters the amount and signs in their own wallet. */
+export const jupiterSwapUrl = (sellMint, buyMint) => `https://jup.ag/swap?sell=${sellMint}&buy=${buyMint}`;
+
 // After a pair needed the unrestricted search, go straight to it for this long instead of asking twice.
 const UNRESTRICTED_MEMORY_MS = 10 * 60_000;
 

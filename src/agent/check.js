@@ -5,7 +5,7 @@ import { analyzeToken } from '../core/analyze.js';
 import { derived, FactRegistry } from '../core/facts.js';
 import { fmtPct, fmtUsd, isSolanaAddress } from '../lib/util.js';
 import { ATTRIBUTION, gtTokenUrl } from '../sources/coingecko.js';
-import { USDC_DECIMALS } from '../sources/jupiter.js';
+import { jupiterSwapUrl, USDC_DECIMALS } from '../sources/jupiter.js';
 import { USDC, WSOL } from '../sources/solana.js';
 import { gatherPosition } from './scan.js';
 
@@ -165,7 +165,7 @@ export async function checkToken(mint, { usd, clients, cfg, log = () => {}, now 
     unpriced: [],
     facts: facts.list(),
     errors,
-    links: { geckoterminal: gtTokenUrl(mint) },
+    links: { geckoterminal: gtTokenUrl(mint), jupiter: jupiterSwapUrl(USDC, mint) }, // the same buy, on Jupiter
     attribution: ATTRIBUTION,
   };
 }

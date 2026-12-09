@@ -112,6 +112,12 @@
   .kv dt { color: var(--steel); }
   .kv dd { margin: 0; text-align: right; }
   .links { font-size: 14px; margin-top: 12px; display: flex; gap: 14px; flex-wrap: wrap; }
+  .plan { margin: 0 0 20px; padding-bottom: 18px; border-bottom: 1px solid var(--rule); }
+  .plan h4 { margin: 0 0 6px; font-size: 15.5px; font-weight: 700; }
+  .plan ol { margin: 0; padding-left: 22px; font-size: 15.5px; }
+  .plan li { margin-bottom: 6px; }
+  .jup { display: inline-block; margin-top: 10px; padding: 8px 14px; border: 1.5px solid var(--ink); border-radius: 2px; color: var(--ink); font-weight: 650; font-size: 14.5px; text-decoration: none; }
+  .jup:hover, .jup:focus-visible { background: var(--ink); color: var(--paper); }
   figure.curve { margin: 0; }
   figure.curve figcaption { font-size: 13.5px; color: var(--steel); margin-top: 6px; }
   svg text { font-family: var(--font); font-size: 11px; fill: var(--steel); }
@@ -547,6 +553,18 @@ function rowHtml(t) {
     ['Freeze authority', t.factIds.freezeAuthority],
   ].filter(([, id]) => id && factsById.get(id))
    .map(([k, id]) => `<dt>${k}</dt><dd>${esc(factsById.get(id).display)} <button type="button" class="cite" data-fact="${id}">${id}</button></dd>`).join('');
+  // exit plan: what to do about it, then a button to act on Jupiter (Sellable itself never trades)
+  const isCheck = report?.kind === 'check';
+  const jupUrl = isCheck ? report.links?.jupiter : t.links.jupiter;
+  const plan = t.exitPlan
+    ? `<div class="plan"><h4>${isCheck ? 'If you buy, the way out' : 'Exit plan'}</h4><ol>${t.exitPlan.steps
+        .map((st) => `<li>${citeHtml(st.text + (st.factIds.length ? ' [' + st.factIds.join(', ') + ']' : ''))}</li>`)
+        .join('')}</ol>${
+        jupUrl && t.exitPlan.kind !== 'no-route'
+          ? `<a class="jup" href="${esc(safeUrl(jupUrl))}" target="_blank" rel="noopener">${isCheck ? 'Compare this buy on Jupiter' : `Sell ${esc(t.symbol)} on Jupiter`}</a>`
+          : ''
+      }</div>`
+    : '';
   const links = [`<a href="${esc(safeUrl(t.links.geckoterminal))}" target="_blank" rel="noopener">GeckoTerminal</a>`, `<a href="${esc(safeUrl(t.links.solscan))}" target="_blank" rel="noopener">Solscan</a>`];
   if (t.links.topPool) links.push(`<a href="${esc(safeUrl(t.links.topPool))}" target="_blank" rel="noopener">Deepest pool</a>`);
   return `<div class="row" id="row-${esc(t.mint)}">
@@ -557,7 +575,7 @@ function rowHtml(t) {
       ${chips ? `<span class="chips">${chips}</span>` : ''}
     </button>
     <div class="detail">
-      <div>${why}<div class="links">${links.join('')}</div></div>
+      <div>${plan}${why}<div class="links">${links.join('')}</div></div>
       <div>${curveSvg(t)}<dl class="kv">${kv}</dl></div>
     </div>
   </div>`;

@@ -73,7 +73,10 @@ export function formatCheckReply(r, link) {
   } else {
     lines.push('', 'No major warnings at this size.');
   }
-  if (link) lines.push('', `<a href="${esc(link)}">Full breakdown with every source</a>`);
+  const more = [];
+  if (link) more.push(`<a href="${esc(link)}">Full breakdown with every source</a>`);
+  if (r.links?.jupiter && t.exitPlan?.kind !== 'no-route') more.push(`<a href="${esc(r.links.jupiter)}">Compare on Jupiter</a>`);
+  if (more.length) lines.push('', more.join(' · '));
   lines.push(FOOTER);
   return lines.join('\n');
 }

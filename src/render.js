@@ -42,6 +42,20 @@ function tailLines(report, { showFacts }) {
     }
     out.push('');
   }
+  // what to do about it: staged exits and dead ends (positions that sell in one go need no plan)
+  const isCheck = report.kind === 'check';
+  const planned = report.tokens.filter((t) => t.exitPlan && (isCheck || t.exitPlan.kind !== 'one-go'));
+  if (planned.length) {
+    out.push(c.bold(isCheck ? '  If you buy, the way out' : '  Exit plan'));
+    for (const t of planned) {
+      if (!isCheck) out.push(`  ${c.bold(t.symbol)}`);
+      t.exitPlan.steps.forEach((st, i) => {
+        const cite = st.factIds.length ? ` ${c.dim(`[${st.factIds.join(', ')}]`)}` : '';
+        out.push(`${isCheck ? '  ' : '    '}${i + 1}. ${st.text}${cite}`);
+      });
+    }
+    out.push('');
+  }
   const n = report.narrative;
   if (n) {
     const badge = n.grounding?.ok ? c.green(`grounding ✓ ${n.grounding.figuresChecked} figures traced to cited facts`) : c.red('grounding check failed');
@@ -189,8 +203,15 @@ export function renderMarkdown(report) {
       if (t.flags.length) {
         for (const f of t.flags) out.push(`- **${f.title}** (${f.severity}): ${f.detail} [${f.factIds.join(', ')}]`);
       } else out.push('- No risk flags.');
+      if (t.exitPlan) {
+        out.push('', report.kind === 'check' ? '**If you buy, the way out**' : '**Exit plan**', '');
+        t.exitPlan.steps.forEach((st, i) => out.push(`${i + 1}. ${st.text}${st.factIds.length ? ` [${st.factIds.join(', ')}]` : ''}`));
+        out.push('');
+      }
       const links = [`[GeckoTerminal](${t.links.geckoterminal})`, `[Solscan](${t.links.solscan})`];
       if (t.links.topPool) links.push(`[deepest pool](${t.links.topPool})`);
+      const jup = report.kind === 'check' ? report.links?.jupiter : t.links.jupiter;
+      if (jup && t.exitPlan?.kind !== 'no-route') links.push(`[${report.kind === 'check' ? 'compare on Jupiter' : 'sell on Jupiter'}](${jup})`);
       out.push(`- Links: ${links.join(' · ')}`);
       out.push('');
     }
