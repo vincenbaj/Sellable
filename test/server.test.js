@@ -7,13 +7,13 @@ import { test } from 'node:test';
 import { startServer } from '../src/server.js';
 import { fakeClients, MINTS, testConfig, WALLET } from './helpers.js';
 
-async function withServer(serverOpts, fn, { llm = null } = {}) {
+async function withServer(serverOpts, fn, { llm = null, dataDir = null } = {}) {
   const cfg = {
     ...testConfig(),
     coingecko: { apiKey: 'x', tier: 'pro' },
     llm: { dailyLimit: serverOpts.llmDailyLimit ?? 0 },
     server: { port: 0, host: '127.0.0.1', publicDemo: false, jobsPerIpPer10Min: 0, maxQueue: 0, trustProxy: false, ...serverOpts },
-    dataDir: mkdtempSync(path.join(tmpdir(), 'sellable-srv-')),
+    dataDir: dataDir ?? mkdtempSync(path.join(tmpdir(), 'sellable-srv-')),
   };
   const log = console.log;
   console.log = () => {}; // keep "Sellable is running at…" out of the test output
@@ -69,4 +69,46 @@ test('LLM daily limit: past the cap, briefs come from the template instead', asy
     assert.equal(calls, callsAfterFirst, 'the second scan made no LLM call');
     assert.equal(second.narrative.author, 'template');
   }, { llm });
+});
+
+test('public demo: the wallets in PUBLIC_WATCH_WALLETS can still be watched; anyone else gets the reason', async () => {
+  const OTHER = MINTS.THIN; // any other valid address
+  await withServer({ publicDemo: true, publicWatchWallets: [WALLET] }, async (base) => {
+    const mine = await fetch(`${base}/api/watch?wallet=${WALLET}`, { method: 'POST' });
+    assert.equal(mine.status, 200);
+    const a = await (await fetch(`${base}/api/alerts?wallet=${WALLET}`)).json();
+    assert.equal(a.watchable, true);
+    assert.equal(a.watching, true);
+
+    const other = await fetch(`${base}/api/watch?wallet=${OTHER}`, { method: 'POST' });
+    assert.equal(other.status, 403);
+    assert.match((await other.json()).error, /run Sellable yourself/i);
+    const b = await (await fetch(`${base}/api/alerts?wallet=${OTHER}`)).json();
+    assert.equal(b.watchable, false);
+    assert.equal((await fetch(`${base}/api/watch?wallet=${OTHER}`, { method: 'DELETE' })).status, 403, "a visitor can't stop the owner's watch either");
+    assert.equal((await fetch(`${base}/api/watch?wallet=${WALLET}`, { method: 'DELETE' })).status, 200);
+  });
+});
+
+test('a watched wallet is still watched after a restart (a redeploy)', async () => {
+  const dataDir = mkdtempSync(path.join(tmpdir(), 'sellable-srv-'));
+  await withServer({}, async (base) => {
+    assert.equal((await fetch(`${base}/api/watch?wallet=${WALLET}&interval=120`, { method: 'POST' })).status, 200);
+  }, { dataDir });
+  await withServer({}, async (base) => {
+    let a;
+    for (let i = 0; i < 50; i++) {
+      a = await (await fetch(`${base}/api/alerts?wallet=${WALLET}`)).json();
+      if (a.watching) break;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    assert.equal(a.watching, true);
+    assert.equal(a.intervalSec, 120);
+    await fetch(`${base}/api/watch?wallet=${WALLET}`, { method: 'DELETE' });
+  }, { dataDir });
+  // stopped watches stay stopped
+  await withServer({}, async (base) => {
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal((await (await fetch(`${base}/api/alerts?wallet=${WALLET}`)).json()).watching, false);
+  }, { dataDir });
 });

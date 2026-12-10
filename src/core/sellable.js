@@ -70,6 +70,7 @@ export async function measureSellability({ rawAmount, decimals, priceUsd, capPct
       routed: Boolean(q?.routed),
       slippagePct: inUsd > 0 ? (1 - outUsd / inUsd) * 100 : 0,
       route: q?.route ?? [],
+      router: q?.router ?? null,
       via: q?.via ?? [],
       unrestricted: Boolean(q?.unrestricted),
       reason: q?.reason ?? null,

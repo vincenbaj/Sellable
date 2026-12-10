@@ -172,3 +172,110 @@ test('Jupiter: when neither search finds a route, the answer is "no route" with 
   assert.equal(q.reason, 'COULD_NOT_FIND_ANY_ROUTE');
   assert.equal(f.calls.length, 2);
 });
+
+// Swap API V2 /order: the jup.ag app's engine. On STONK, the app's quote for the whole bag ($521k, part of it
+// from a market maker) was 27 times the classic quote API's ($19k), so with a key Sellable asks /order first.
+const ORDER = 'https://api.jup.ag/swap/v2';
+const STONK = '6GmAFSYs4gk3FDao5FzzySQpPZaWsa4rUJHacpMpUNgx';
+const GLDX = 'Xsv9hRk1z5ystj9MhnA7Lq4vjSsLwzL2nxrwmwtD3re';
+
+test('Jupiter /order: with a key, quotes come from the app engine, with no wallet sent', async () => {
+  const f = mockFetch((url) =>
+    url.startsWith(`${ORDER}/order?`)
+      ? { body: { mode: 'ultra', router: 'jupiterz', inAmount: '44551483000000', outAmount: '521358889191', transaction: null,
+          routePlan: [{ swapInfo: { label: 'JupiterZ', inputMint: STONK, outputMint: USDC }, percent: 100 }] } }
+      : { status: 500, body: 'classic API should not be called' },
+  );
+  const jup = createJupiter({ apiKey: 'JK', baseUrl: 'https://api.jup.ag/swap/v1', orderUrl: ORDER, rps: 100, fetchImpl: f });
+  const q = await jup.quote({ inputMint: STONK, amount: '44551483000000' });
+  assert.equal(q.routed, true);
+  assert.equal(q.outUsd, 521358.889191);
+  assert.equal(q.router, 'jupiterz');
+  assert.equal(q.unrestricted, false);
+  assert.equal(f.calls.length, 1);
+  assert.match(f.calls[0].url, /^https:\/\/api\.jup\.ag\/swap\/v2\/order\?inputMint=6GmA.*&outputMint=EPjF.*&amount=44551483000000$/);
+  assert.ok(!f.calls[0].url.includes('taker'), 'no wallet is sent, so no transaction is built');
+  assert.equal(f.calls[0].init.headers['x-api-key'], 'JK');
+  assert.ok(q.endpoint.startsWith('GET api.jup.ag/swap/v2/order?') && !q.endpoint.includes('JK'));
+  assert.equal(jup.status().order, true);
+});
+
+test('Jupiter /order: a key without access falls back to the classic API for the rest of the run, and says why', async () => {
+  const f = mockFetch((url) =>
+    url.startsWith(`${ORDER}/order?`)
+      ? { status: 401, body: { error: 'Unauthorized' } }
+      : { body: { inAmount: '5', outAmount: '2500000', routePlan: [{ swapInfo: { label: 'Meteora DLMM' } }] } },
+  );
+  const jup = createJupiter({ apiKey: 'JK', baseUrl: 'https://api.jup.ag/swap/v1', orderUrl: ORDER, rps: 100, fetchImpl: f });
+  const a = await jup.quote({ inputMint: WSOL, amount: '5' });
+  assert.equal(a.routed, true);
+  assert.equal(a.outUsd, 2.5);
+  assert.equal(f.calls.length, 2, '/order once, then the classic quote');
+  await jup.quote({ inputMint: WSOL, amount: '6' });
+  assert.equal(f.calls.length, 3, '/order is not asked again');
+  assert.match(f.calls[2].url, /\/swap\/v1\/quote\?/);
+  const st = jup.status();
+  assert.equal(st.order, false);
+  assert.match(st.orderOff, /401/);
+});
+
+test('Jupiter /order: no route there means the classic API is asked too (it also tries less common tokens)', async () => {
+  const GP = 'HTmQz7My6MehV7bjhJ6jde8nDND1yvsz68d24LP7YgUQ';
+  const f = mockFetch((url) => {
+    if (url.startsWith(`${ORDER}/order?`)) return { status: 400, body: { error: 'No routes found', errorCode: 'NO_ROUTES_FOUND' } };
+    if (url.includes('restrictIntermediateTokens=true')) return { status: 400, body: { error: 'No routes found', errorCode: 'COULD_NOT_FIND_ANY_ROUTE' } };
+    return { body: { inAmount: '211', outAmount: '130000', routePlan: [
+      { swapInfo: { label: 'Raydium', inputMint: GP, outputMint: GLDX } },
+      { swapInfo: { label: 'Raydium CLMM', inputMint: GLDX, outputMint: USDC } },
+    ] } };
+  });
+  const jup = createJupiter({ apiKey: 'JK', baseUrl: 'https://api.jup.ag/swap/v1', orderUrl: ORDER, rps: 100, fetchImpl: f });
+  const q = await jup.quote({ inputMint: GP, amount: '211' });
+  assert.equal(q.routed, true);
+  assert.equal(q.unrestricted, true);
+  assert.deepEqual(q.via, [GLDX]);
+  assert.equal(jup.status().order, true, 'a missing route is not a reason to stop using /order');
+
+  const none = mockFetch((url) => ({ status: 400, body: { error: 'No routes found', errorCode: url.includes('/v2/') ? 'NO_ROUTES_FOUND' : 'COULD_NOT_FIND_ANY_ROUTE' } }));
+  const jup2 = createJupiter({ apiKey: 'JK', baseUrl: 'https://api.jup.ag/swap/v1', orderUrl: ORDER, rps: 100, fetchImpl: none });
+  const n = await jup2.quote({ inputMint: GP, amount: '211' });
+  assert.equal(n.routed, false);
+  assert.equal(n.reason, 'NO_ROUTES_FOUND');
+});
+
+test('Jupiter /order: a route through a less common token is marked; through SOL it is not', async () => {
+  // amount 1 routes through GLDx, amount 2 through SOL
+  const f = mockFetch((url) => {
+    const mid = new URL(url).searchParams.get('amount') === '1' ? GLDX : WSOL;
+    return { body: { router: 'metis', inAmount: '1', outAmount: '1000000', routePlan: [
+      { swapInfo: { label: 'A', inputMint: STONK, outputMint: mid } },
+      { swapInfo: { label: 'B', inputMint: mid, outputMint: USDC } },
+    ] } };
+  });
+  const jup = createJupiter({ apiKey: 'JK', baseUrl: 'https://api.jup.ag/swap/v1', orderUrl: ORDER, rps: 100, fetchImpl: f });
+  const odd = await jup.quote({ inputMint: STONK, amount: '1' });
+  assert.equal(odd.unrestricted, true);
+  assert.deepEqual(odd.via, [GLDX]);
+  const viaSol = await jup.quote({ inputMint: STONK, amount: '2' });
+  assert.equal(viaSol.unrestricted, false);
+});
+
+test('Jupiter /order: during an outage the classic API answers, and /order is retried a minute later', async () => {
+  let t = 0;
+  const f = mockFetch((url) =>
+    url.startsWith(`${ORDER}/order?`)
+      ? { status: 503, body: 'down', headers: { 'retry-after': '0.001' } }
+      : { body: { inAmount: '5', outAmount: '2500000', routePlan: [] } },
+  );
+  const jup = createJupiter({ apiKey: 'JK', baseUrl: 'https://api.jup.ag/swap/v1', orderUrl: ORDER, rps: 100, fetchImpl: f, now: () => t });
+  const a = await jup.quote({ inputMint: WSOL, amount: '5' });
+  assert.equal(a.routed, true);
+  const orderCalls = () => f.calls.filter((c) => c.url.includes('/v2/')).length;
+  const before = orderCalls();
+  await jup.quote({ inputMint: WSOL, amount: '5' });
+  assert.equal(orderCalls(), before, 'paused right after the outage');
+  t += 61_000;
+  await jup.quote({ inputMint: WSOL, amount: '5' });
+  assert.ok(orderCalls() > before, 'asked again after a minute');
+  assert.equal(jup.status().orderOff, null, 'an outage does not switch /order off for good');
+});

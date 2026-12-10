@@ -1,5 +1,5 @@
 // Small HTTP server: JSON API + the single-page UI in /web. No framework.
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import { ROOT } from './config.js';
@@ -95,6 +95,38 @@ export function startServer({ cfg, clients, llm, telegram, checkBotFetch }) {
   const scan = (wallet, opts) => runCached(wallet, (log) => runAgent(wallet, { cfg, clients, llm: llmForJob(), log }), opts);
   const checkKey = (mint, usd) => `check:${mint}:${usd}`;
   const check = (mint, usd, opts) => runCached(checkKey(mint, usd), (log) => runCheck(mint, { usd, cfg, clients, log }), opts);
+
+  // On the public demo, only the wallets in PUBLIC_WATCH_WALLETS can be watched (the owner's demo wallet), so
+  // visitors can't make the server rescan any wallet around the clock or send alerts to the owner's Telegram.
+  const watchAllowed = (w) => !cfg.server.publicDemo || (cfg.server.publicWatchWallets ?? []).includes(w);
+  const watchFile = path.join(cfg.dataDir, 'watching.json');
+
+  function startWatch(wallet, intervalSec) {
+    if (watchers.has(wallet)) return watchers.get(wallet);
+    const wt = { intervalSec, lastRun: null, lastError: null, timer: null };
+    watchers.set(wallet, wt);
+    wt.timer = setInterval(() => watchTick(wallet), intervalSec * 1000);
+    watchTick(wallet); // baseline now
+    return wt;
+  }
+
+  // Watches survive a restart (a redeploy on the server), so a watched wallet keeps being watched.
+  async function saveWatches() {
+    const list = [...watchers].map(([wallet, wt]) => ({ wallet, intervalSec: wt.intervalSec }));
+    try {
+      await mkdir(cfg.dataDir, { recursive: true });
+      await writeFile(watchFile, JSON.stringify(list, null, 2));
+    } catch (err) {
+      console.error(`Couldn't save the watch list: ${err.message}`);
+    }
+  }
+  readFile(watchFile, 'utf8')
+    .then((text) => {
+      for (const { wallet, intervalSec } of JSON.parse(text)) {
+        if (isSolanaAddress(wallet) && watchAllowed(wallet)) startWatch(wallet, Math.max(30, Number(intervalSec) || cfg.watch.intervalSec));
+      }
+    })
+    .catch(() => {}); // no saved watches yet
 
   async function watchTick(wallet) {
     const wt = watchers.get(wallet);
@@ -199,26 +231,23 @@ export function startServer({ cfg, clients, llm, telegram, checkBotFetch }) {
           intervalSec: wt?.intervalSec ?? null,
           lastRun: wt?.lastRun ?? null,
           lastError: wt?.lastError ?? null,
-          alerts: await store.recentAlerts(wallet, 50),
+          alerts: watchAllowed(wallet) ? await store.recentAlerts(wallet, 50) : [],
+          watchable: watchAllowed(wallet),
         });
       }
-      if (url.pathname === '/api/watch' && cfg.server.publicDemo) {
+      if (url.pathname === '/api/watch' && !watchAllowed(wallet)) {
         return send(res, 403, { error: 'Watching is turned off on the public demo, since it would rescan wallets around the clock. Run Sellable yourself (see the README) to watch a wallet and get Telegram alerts.' });
       }
       if (url.pathname === '/api/watch' && req.method === 'POST') {
-        if (!watchers.has(wallet)) {
-          const intervalSec = Math.max(30, Number(url.searchParams.get('interval')) || cfg.watch.intervalSec);
-          const wt = { intervalSec, lastRun: null, lastError: null, timer: null };
-          watchers.set(wallet, wt);
-          wt.timer = setInterval(() => watchTick(wallet), intervalSec * 1000);
-          watchTick(wallet); // baseline now
-        }
-        return send(res, 200, { watching: true, intervalSec: watchers.get(wallet).intervalSec });
+        const wt = startWatch(wallet, Math.max(30, Number(url.searchParams.get('interval')) || cfg.watch.intervalSec));
+        await saveWatches();
+        return send(res, 200, { watching: true, intervalSec: wt.intervalSec });
       }
       if (url.pathname === '/api/watch' && req.method === 'DELETE') {
         const wt = watchers.get(wallet);
         if (wt) clearInterval(wt.timer);
         watchers.delete(wallet);
+        await saveWatches();
         return send(res, 200, { watching: false });
       }
       return send(res, 404, { error: 'Not found' });
@@ -249,7 +278,10 @@ export function startServer({ cfg, clients, llm, telegram, checkBotFetch }) {
     },
   });
   if (bot) bot.start().then((name) => console.log(`Check bot is answering${name ? ` as @${name}` : ''} on Telegram`));
-  server.on('close', () => bot?.stop());
+  server.on('close', () => {
+    bot?.stop();
+    for (const wt of watchers.values()) clearInterval(wt.timer);
+  });
 
   server.listen(cfg.server.port, cfg.server.host, () => {
     console.log(`Sellable is running at http://${cfg.server.host === '0.0.0.0' ? 'localhost' : cfg.server.host}:${cfg.server.port}`);

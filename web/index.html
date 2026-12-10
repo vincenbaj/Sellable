@@ -723,15 +723,16 @@ $('watchBtn').addEventListener('click', async () => {
 async function refreshAlerts() {
   if (!report) return;
   clearTimeout(alertTimer);
-  if (appConfig.publicDemo) {
-    // the public demo doesn't run background rescans; say how to get them instead of offering a button that can't work
-    $('watchBtn').hidden = true;
-    $('watchState').innerHTML = 'Watching is off on this public demo. <a href="https://github.com/vincenbaj/Sellable#quick-start" target="_blank" rel="noopener">Run Sellable yourself</a> to watch a wallet and get alerts on Telegram.';
-    $('alerts').innerHTML = '';
-    return;
-  }
   try {
     const a = await (await fetch(`/api/alerts?wallet=${encodeURIComponent(report.wallet)}`)).json();
+    if (a.watchable === false) {
+      // the public demo only watches its owner's demo wallet; say how to get watching instead of offering a button that can't work
+      $('watchBtn').hidden = true;
+      $('watchState').innerHTML = 'Watching is off on this public demo. <a href="https://github.com/vincenbaj/Sellable#quick-start" target="_blank" rel="noopener">Run Sellable yourself</a> to watch a wallet and get alerts on Telegram.';
+      $('alerts').innerHTML = '';
+      return;
+    }
+    $('watchBtn').hidden = false;
     $('watchBtn').dataset.watching = a.watching ? '1' : '0';
     $('watchBtn').textContent = a.watching ? 'Stop watching' : 'Start watching';
     $('watchState').textContent = a.watching

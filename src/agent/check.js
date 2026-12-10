@@ -119,7 +119,7 @@ export async function checkToken(mint, { usd, clients, cfg, log = () => {}, now 
       label: (symbol) => `${symbol} you would receive for that amount`,
       inputs: [spendFact.id],
       source: buy?.routed
-        ? { provider: 'Jupiter', endpoint: buy.endpoint, fetchedAt: buy.fetchedAt, slot: buy.contextSlot, note: buy.route?.length ? `Buy route: ${buy.route.join(' → ')}` : undefined }
+        ? { provider: 'Jupiter', endpoint: buy.endpoint, fetchedAt: buy.fetchedAt, slot: buy.contextSlot, note: [buy.route?.length ? `Buy route: ${buy.route.join(' → ')}` : null, buy.router ? `Jupiter router: ${buy.router}` : null].filter(Boolean).join('. ') || undefined }
         : derived('amount spent ÷ CoinGecko price (no buy route)'),
     },
   });

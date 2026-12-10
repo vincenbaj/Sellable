@@ -39,7 +39,7 @@ const jupSource = (q) => ({
   endpoint: q.endpoint,
   fetchedAt: q.fetchedAt,
   slot: q.contextSlot,
-  note: q.route?.length ? `Route: ${q.route.join(' → ')}` : undefined,
+  note: [q.route?.length ? `Route: ${q.route.join(' → ')}` : null, q.router ? `Jupiter router: ${q.router}` : null].filter(Boolean).join('. ') || undefined,
 });
 
 const isYes = (v) => v === true || v === 'yes';
@@ -369,7 +369,7 @@ export function analyzeToken(ctx) {
       'MINOR_ROUTE',
       'info',
       'Sells through a less common token',
-      `Jupiter has no route for ${symbol} through SOL, USDC or USDT, so these quotes go through ${via.length ? via.join(', ') : 'another token'} first. They're real quotes, but they also depend on that token's pools.`,
+      `Jupiter's route for ${symbol} passes through ${via.length ? via.join(', ') : 'another token'} on the way to USDC, not just SOL, USDC or USDT. These are real quotes, but they also depend on that token's pools.`,
       [f.sellable],
     );
   }
@@ -539,7 +539,7 @@ export function analyzeToken(ctx) {
     poolCount: poolList.length,
     holders: holderList.map(({ address, label, amount, percentage, rank, explorerUrl }) => ({ rank, address, label, amount, percentage, explorerUrl })),
     holdersUpdatedAt: holders?.data?.lastUpdatedAt ?? null,
-    quotes: sell.quotes.map(({ fraction, inUsd, outUsd, routed, slippagePct, route, contextSlot }) => ({ fraction, inUsd, outUsd, routed, slippagePct, route, contextSlot })),
+    quotes: sell.quotes.map(({ fraction, inUsd, outUsd, routed, slippagePct, route, router, contextSlot }) => ({ fraction, inUsd, outUsd, routed, slippagePct, route, router, contextSlot })),
     flags,
     exitPlan,
     factIds: Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v.id])),

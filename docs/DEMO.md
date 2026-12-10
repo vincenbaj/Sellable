@@ -6,14 +6,16 @@ Numbers below are from live runs on 8 Dec and will have moved. On camera, read w
 
 ## Before recording
 
-1. `npm run doctor`: everything green (CoinGecko, Solana RPC, Jupiter, LLM, Telegram).
-2. In `.env`, set `WATCH_INTERVAL_SEC=60` so the alert arrives within a minute. Restart with `npm start`.
-3. Open each page in **its own browser tab** and let it finish loading. Results stay on the page, so switching tabs on camera is instant. (The server only caches for 60 seconds, so don't rely on re-running.)
-   - Tab 1, big wallet: `http://127.0.0.1:8787/?wallet=4GELppbfrevo3eQ8nAywmN2irRrCeGTSmQ19vwzyTS8P`
-   - Tab 2, thin token: `http://127.0.0.1:8787/?mint=7uvLyn87LSxW2GdwdEeiwmSJwQLVrcVyo7SRVcLbbtGc&usd=500` (ACAT)
-   - Tab 3, deep token: `http://127.0.0.1:8787/?mint=1zJX5gRnjLgmTpq5sVwkq69mNDQkCemqoasyjaPW6jm&usd=500` (KLED)
+Everything is recorded on the public site, http://129.226.192.241, the same address judges get.
+
+1. On the server, `~/Sellable/.env` has `PUBLIC_WATCH_WALLETS=` your demo wallet, `WATCH_INTERVAL_SEC=60` (so the alert arrives within a minute), and the alerts bot's `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. Then `cd ~/Sellable && git pull && bash deploy/setup.sh`: the doctor in it should be all green.
+2. Stop any `npm run watch` or `npm start` on your Mac, so the alert doesn't arrive twice.
+3. Open each page in **its own browser tab** and let it finish loading. Results stay on the page, so switching tabs on camera is instant. (The server only caches for 60 seconds, so don't rely on re-running. The public site also allows 10 new checks per visitor every 10 minutes; these tabs use 4.)
+   - Tab 1, big wallet: `http://129.226.192.241/?wallet=4GELppbfrevo3eQ8nAywmN2irRrCeGTSmQ19vwzyTS8P`
+   - Tab 2, thin token: `http://129.226.192.241/?mint=7uvLyn87LSxW2GdwdEeiwmSJwQLVrcVyo7SRVcLbbtGc&usd=500` (ACAT)
+   - Tab 3, deep token: `http://129.226.192.241/?mint=1zJX5gRnjLgmTpq5sVwkq69mNDQkCemqoasyjaPW6jm&usd=500` (KLED)
    - Tab 4, Jupiter: in tab 2, click **Compare this buy on Jupiter**, type 500 in the USDC box and let the quote load
-   - Tab 5, your demo wallet: `http://127.0.0.1:8787/?wallet=DCUkLEpMciXZXTpsSDUZ637woz2KoJsfrQ3iaBrBYFkv`
+   - Tab 5, your demo wallet: `http://129.226.192.241/?wallet=DCUkLEpMciXZXTpsSDUZ637woz2KoJsfrQ3iaBrBYFkv`
 4. Telegram open beside the browser. Phantom (or your wallet) ready to send some KLED from the demo wallet to your other wallet.
 5. Browser zoom about 110–125% so text is readable in the video. Close unrelated tabs and hide the bookmarks bar (Cmd+Shift+B).
 6. Record with Cmd+Shift+5 → "Record Selected Portion", microphone on (Options). Do one timed practice run first.

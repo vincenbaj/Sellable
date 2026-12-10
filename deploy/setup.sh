@@ -25,7 +25,17 @@ step "1/6 Checking .env"
 is_on PUBLIC_DEMO || fail "Set PUBLIC_DEMO=1 in .env before opening Sellable to the internet"
 is_on TRUST_PROXY || fail "Set TRUST_PROXY=1 in .env (Caddy sits in front of Sellable)"
 case "$(env_value HOST)" in "" | 127.0.0.1) ;; *) fail "HOST in .env must be 127.0.0.1 (or empty) so only Caddy can reach Sellable" ;; esac
-[ -z "$(env_value TELEGRAM_BOT_TOKEN)" ] || echo "Note: a Telegram bot is set. Watching is off in public mode, so it won't send alerts."
+WATCH_LIST="$(env_value PUBLIC_WATCH_WALLETS)"
+if [ -n "$WATCH_LIST" ]; then
+  echo "Watching is allowed for: $WATCH_LIST (everyone else sees 'watching is off')"
+  if [ -n "$(env_value TELEGRAM_BOT_TOKEN)" ] && [ -n "$(env_value TELEGRAM_CHAT_ID)" ]; then
+    echo "Alerts for those wallets go to your Telegram bot."
+  else
+    echo "Note: TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID is empty, so alerts only show on the page."
+  fi
+elif [ -n "$(env_value TELEGRAM_BOT_TOKEN)" ]; then
+  echo "Note: a Telegram bot is set, but watching is off in public mode. List your wallet in PUBLIC_WATCH_WALLETS to watch it here."
+fi
 PORT="$(env_value PORT)"
 PORT="${PORT:-8787}"
 echo "OK"

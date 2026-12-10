@@ -109,8 +109,11 @@ async function doctor() {
   }
   try {
     const q = await clients.jupiter.quote({ inputMint: WSOL, outputMint: USDC, amount: '100000000' });
-    q.routed ? ok(`Jupiter quote 0.1 SOL → ${q.outUsd.toFixed(2)} USDC via ${new URL(cfg.jupiter.baseUrl).host}`) : bad(`Jupiter: no route (${q.reason})`);
-    if (!cfg.jupiter.apiKey) info('No JUPITER_API_KEY: using the rate-limited lite endpoint. A free key from portal.jup.ag is recommended.');
+    const st = clients.jupiter.status();
+    const via = q.endpoint ? q.endpoint.replace(/^GET /, '').split('?')[0] : new URL(cfg.jupiter.baseUrl).host;
+    q.routed ? ok(`Jupiter quote 0.1 SOL → ${q.outUsd.toFixed(2)} USDC via ${via}${q.router ? ` (router: ${q.router})` : ''}`) : bad(`Jupiter: no route (${q.reason})`);
+    if (st.orderOff) info(`Jupiter Swap API V2 (/order) isn't available to this key (${st.orderOff}), so quotes use /swap/v1/quote: on-chain routes only, which can undercount very large sales.`);
+    if (!cfg.jupiter.apiKey) info('No JUPITER_API_KEY: using the rate-limited lite endpoint with on-chain routes only. A free key from portal.jup.ag also turns on the jup.ag app\'s engine (market makers included).');
   } catch (err) {
     bad(`Jupiter: ${err.message}`);
   }

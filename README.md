@@ -21,7 +21,7 @@ The same checks work from **Telegram**: message the bot `/check <token> 500` (or
 > A brief reads like: *Your wallet shows $X at CoinGecko prices, but only $Y can be sold right now within the 5% slippage cap, a Z% haircut [F2, F3, F1, F4].* Each [F#] links to the figure's source.
 
 - **Demo video:** _add your YouTube / Loom / X link here_
-- **Live demo:** [http://129.226.192.241](http://129.226.192.241) (public demo mode: 10 new checks per visitor every 10 minutes, watching turned off; run it locally for alerts)
+- **Live demo:** [http://129.226.192.241](http://129.226.192.241) (public demo mode: 10 new checks per visitor every 10 minutes; watching is on only for the demo wallet, so run it yourself to watch your own)
 
 | Check before you buy | Position detail | Explained alert |
 |---|---|---|
@@ -55,7 +55,7 @@ npm run scan -- <WALLET> --facts    # also list every figure with its source
 npm run scan -- <WALLET> --json     # full machine-readable report
 npm run check -- <TOKEN> --usd 500  # before you buy: round trip on $500 of a token
 npm run watch -- <WALLET>           # rescan every 5 min and alert on changes
-npm test                            # 78 offline tests (parsers, sellable search, grounding, alerts, checks, pipeline)
+npm test                            # 85 offline tests (parsers, sellable search, grounding, alerts, checks, pipeline)
 ```
 
 GitHub runs the same tests on Node 20, 22 and 24 after every push, from a fresh clone with no keys, and also starts the web app to check it loads. The badge at the top shows the latest result.
@@ -65,7 +65,7 @@ Keys:
 | Key | Needed? | Where |
 |---|---|---|
 | `COINGECKO_API_KEY` | yes | Hackathon Analyst key via the access form, or any CoinGecko API key |
-| `JUPITER_API_KEY` | recommended | Free at [portal.jup.ag](https://portal.jup.ag). Without it the rate-limited `lite-api.jup.ag` is used |
+| `JUPITER_API_KEY` | recommended | Free at [portal.jup.ag](https://portal.jup.ag). With it, quotes come from the same engine as the jup.ag app, market makers included. Without it the rate-limited `lite-api.jup.ag` is used, with on-chain routes only |
 | `SOLANA_RPC_URL` | recommended | Any mainnet RPC (public endpoint works, but is rate-limited) |
 | `LLM_API_KEY` | optional | Anthropic or any OpenAI-compatible API. Without it the brief is written from a template that always passes the grounding check |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | optional | Alerts to Telegram |
@@ -91,7 +91,7 @@ Requests are rate-limited to stay under the Analyst plan's 500 calls/min and cac
 - **Wallet reads from Solana RPC**: `getBalance` and `getTokenAccountsByOwner` (jsonParsed) for both the SPL Token program and **Token-2022**, merged per mint.
 - **Onchain mint checks**: `getMultipleAccounts` (jsonParsed) reads each mint's **mint authority**, **freeze authority**, and the risky Token-2022 extensions **permanent delegate** and **transfer fee**. The chain is the source of truth for these. GeckoTerminal's values are only a fallback.
 - **Wallet or program?** Sellable checks whether each authority address lies on the ed25519 curve. A regular wallet (on-curve) means one private key can mint, freeze or seize at will: a **high** risk. A program-derived address (off-curve) means a bridge, multisig or protocol controls it: **medium**. Tokens listed on CoinGecko get an **info** note instead.
-- **Jupiter routing across Solana DEXes**: `GET /swap/v1/quote` for selling the token into USDC at several sizes. The "sellable" number is always a real routed quote, recorded with its context slot. Quotes first ask for routes through well-traded tokens only (`restrictIntermediateTokens=true`); a token that only trades against a less common token (GP trades against GLDx) is asked again without that restriction, and its quotes are flagged with the token they pass through. "No sell route" means neither search found one.
+- **Jupiter quotes**: selling the token into USDC at several sizes. With a key, Sellable asks Swap API V2 `GET /swap/v2/order` without a wallet, which returns a quote and no transaction. That's the engine behind the jup.ag app: on-chain routes compete with market makers (JupiterZ) and other routers, so what Sellable shows matches what the "Sell on Jupiter" button opens. This matters for big sales: for a $2.8M STONK position the app's engine returned $521k for selling it all, where on-chain routes alone returned $19k. Each quote records which router won. If `/order` finds no route, isn't available to the key, or is down, Sellable asks the classic `GET /swap/v1/quote` (on-chain routes, well-traded intermediate tokens first via `restrictIntermediateTokens=true`, then any token, as GP needs to trade through GLDx). A route through a less common token is flagged with that token. "No sell route" means no search found one. The "sellable" number is always a real routed quote.
 - **Solscan links** for the wallet, each mint and each top holder, so every onchain figure can be checked in an explorer.
 
 Sellable is read-only. It never asks for keys or signs anything.
@@ -110,7 +110,7 @@ wallet ──► Solana RPC: balances + mint state
 
 **Grounding.** Every number is a Fact with an ID, value, display string and source (`CoinGecko API` + endpoint + GeckoTerminal link, `Solana RPC` + slot + Solscan link, `Jupiter` + request + slot, or `Derived` + formula + input fact IDs). Before any text is shown, `validateNarrative` checks every sentence: each figure must appear in a fact *that sentence cites*. An LLM draft that fails is sent back once with the problems listed, then replaced by the template brief. If a quote request fails, that position is shown as "not quoted" and left out of the totals.
 
-**Check before you buy.** `GET /swap/v1/quote` from USDC into the token gives the exact amount you'd receive for your spend (falls back to the CoinGecko price if there's no buy route). That amount then goes through the same sell-back search, CoinGecko analysis and onchain mint checks as a wallet position. Reported as facts: spend, tokens received (Jupiter), value at the CoinGecko price, loss on entry, USDC back from selling it all, round-trip loss, and the sellable amount within the cap. Nothing is bought or signed.
+**Check before you buy.** A Jupiter quote from USDC into the token (same API as above) gives the exact amount you'd receive for your spend (falls back to the CoinGecko price if there's no buy route). That amount then goes through the same sell-back search, CoinGecko analysis and onchain mint checks as a wallet position. Reported as facts: spend, tokens received (Jupiter), value at the CoinGecko price, loss on entry, USDC back from selling it all, round-trip loss, and the sellable amount within the cap. Nothing is bought or signed.
 
 **Watch mode.** Each cycle saves a snapshot in `data/state/`. Changes since the last snapshot raise alerts:
 
@@ -152,7 +152,7 @@ deploy/               setup script, systemd unit and Caddyfile for a public demo
 
 Sellable is built to run on your own machine. To put it on a server for others to try, set `PUBLIC_DEMO=1` in that server's `.env`:
 
-- **Watching is off.** Background rescans would run on strangers' wallets and send alerts to your Telegram. The page explains how to run Sellable yourself instead.
+- **Watching is off, except for your own wallets.** Background rescans of strangers' wallets would run around the clock and send alerts to your Telegram, so the page explains how to run Sellable yourself instead. List your own wallets in `PUBLIC_WATCH_WALLETS` to keep watching them on the server, with alerts to your Telegram bot; watches resume after a restart.
 - **Each visitor gets 10 new scans or checks every 10 minutes** (`JOBS_PER_IP_PER_10_MIN`), and at most 6 jobs wait at once (`MAX_QUEUE`). Repeating a recent result is free.
 - **`LLM_DAILY_LIMIT`** caps LLM-written briefs per day; after that the template writes them.
 - **`TRUST_PROXY=1`** behind Caddy or nginx, so limits apply per visitor.

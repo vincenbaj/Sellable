@@ -45,6 +45,11 @@ export function loadConfig() {
     jupiter: {
       apiKey: jupiterKey,
       baseUrl: str('JUPITER_BASE_URL', jupiterKey ? 'https://api.jup.ag/swap/v1' : 'https://lite-api.jup.ag/swap/v1'),
+      // Swap API V2 /order: the jup.ag app's engine (on-chain routes plus market makers). Needs a key; 'off' disables it.
+      orderUrl: (() => {
+        const v = str('JUPITER_ORDER_URL', jupiterKey ? 'https://api.jup.ag/swap/v2' : '');
+        return v.toLowerCase() === 'off' ? '' : v;
+      })(),
       // Free key: 1 request/s. Keyless: 0.5 request/s (per Jupiter's rate-limit docs).
       rps: num('JUPITER_RPS', jupiterKey ? 1 : 0.5),
     },
@@ -85,6 +90,8 @@ export function loadConfig() {
       // Public demo: watching is off (it would rescan strangers' wallets and alert your Telegram),
       // and each visitor gets a limited number of new scans/checks. 0 = no limit.
       publicDemo,
+      // wallets that can still be watched on the public demo (yours), comma-separated
+      publicWatchWallets: str('PUBLIC_WATCH_WALLETS').split(',').map((w) => w.trim()).filter(Boolean),
       jobsPerIpPer10Min: num('JOBS_PER_IP_PER_10_MIN', publicDemo ? 10 : 0),
       maxQueue: num('MAX_QUEUE', publicDemo ? 6 : 0),
       trustProxy: bool('TRUST_PROXY'), // read the visitor's IP from X-Forwarded-For (set when behind Caddy/nginx)
