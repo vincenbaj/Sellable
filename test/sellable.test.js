@@ -100,3 +100,33 @@ test('loss that grows steadily with size (seen on CLAUDIA): still finds a real p
   // the true limit is about 5.4% of the position; anything above 4% is a useful answer, 0.01% is not
   assert.ok(r.sellableFraction > 0.04, `found ${(r.sellableFraction * 100).toFixed(2)}% of the position`);
 });
+
+// Seen on STONK: pools that hold liquidity in a price range absorb normal sales with little loss, but a sale
+// too big for them gets routed through small pools instead. Selling 1.8% lost 1.4%; selling everything
+// returned less than selling 1.8% did (a 99.3% loss). Fitting the pool depth to that sell-all quote made the
+// market look about 200 times thinner than it is.
+function rangedPoolQuoter({ price, mark, deepUsd, rangeShare, thinUsd, floorPct = 0.05 }) {
+  let calls = 0;
+  const quoteFn = async (amount) => {
+    calls++;
+    const inUsd = (Number(amount) / 10 ** DEC) * price;
+    const depth = inUsd / mark <= rangeShare ? deepUsd : thinUsd;
+    const out = (inUsd * (1 - floorPct / 100) * depth) / (depth + inUsd);
+    return { routed: true, outUsd: out };
+  };
+  quoteFn.calls = () => calls;
+  return quoteFn;
+}
+
+test('a sell-all quote routed through small pools does not hide the real depth (seen on STONK)', async () => {
+  const price = 0.001, balance = 2_850_000_000, mark = balance * price;
+  const quoteFn = rangedPoolQuoter({ price, mark, deepUsd: 3_750_000, rangeShare: 0.3, thinUsd: 18_800 });
+  const r = await measureSellability({ rawAmount: rawFor(balance), decimals: DEC, priceUsd: price, capPct: 5, quoteFn, maxQuotes: 5 });
+  assert.ok(quoteFn.calls() <= 5, `used ${quoteFn.calls()} quotes`);
+  assert.ok(r.fullExitSlippagePct > 99, 'selling everything at once really is that bad');
+  assert.ok(r.sellableQuote.slippagePct <= 5, 'the reported size is a quote that passed');
+  // in the deep pools, 5% total loss is reached at about $195,000 (6.8% of the position)
+  const trueMaxShare = ((5 - 0.05) / 100) * 3_750_000 / (1 - (5 - 0.05) / 100) / mark;
+  assert.ok(r.sellableFraction <= trueMaxShare * 1.01, 'never above the true maximum');
+  assert.ok(r.sellableFraction >= trueMaxShare * 0.8, `found ${(r.sellableFraction * 100).toFixed(2)}% of the position, the limit is ${(trueMaxShare * 100).toFixed(2)}%`);
+});

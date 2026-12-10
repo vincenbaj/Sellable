@@ -55,7 +55,7 @@ npm run scan -- <WALLET> --facts    # also list every figure with its source
 npm run scan -- <WALLET> --json     # full machine-readable report
 npm run check -- <TOKEN> --usd 500  # before you buy: round trip on $500 of a token
 npm run watch -- <WALLET>           # rescan every 5 min and alert on changes
-npm test                            # 77 offline tests (parsers, sellable search, grounding, alerts, checks, pipeline)
+npm test                            # 78 offline tests (parsers, sellable search, grounding, alerts, checks, pipeline)
 ```
 
 GitHub runs the same tests on Node 20, 22 and 24 after every push, from a fresh clone with no keys, and also starts the web app to check it loads. The badge at the top shows the latest result.
@@ -106,7 +106,7 @@ wallet ──► Solana RPC: balances + mint state
        ──► brief (LLM or template) ──► grounding check ──► report / UI / alerts
 ```
 
-**Finding the sellable amount with few quotes.** Quote the full balance first. If the loss vs the CoinGecko mark is within the cap (default 5%), the whole position is sellable. Otherwise quote a small test sale (about $10) to measure fixed costs: pool fees, Token-2022 transfer fees, and any gap between the CoinGecko price and the pool. If even that loses more than the cap, nothing is sellable within it, and Sellable says so with the measured loss. If not, it models the rest as price impact (`loss = floor + v / (D + v)`), fits depth `D` to the failing quote, jumps to the size that should hit the cap, then brackets and refines (log-space bisection) until the bracket is within 20%. Liquid tokens need one quote; thin ones use up to `MAX_QUOTES_PER_TOKEN` (default 5). The reported number is the best *passing* quote, so it is a lower bound and never an extrapolation.
+**Finding the sellable amount with few quotes.** Quote the full balance first. If the loss vs the CoinGecko mark is within the cap (default 5%), the whole position is sellable. Otherwise quote a small test sale (about $10) to measure fixed costs: pool fees, Token-2022 transfer fees, and any gap between the CoinGecko price and the pool. If even that loses more than the cap, nothing is sellable within it, and Sellable says so with the measured loss. If not, it models the rest as price impact (`loss = floor + v / (D + v)`), fits depth `D` to the failing quote, jumps to the size that should hit the cap, then brackets and refines (log-space bisection) until the bracket is within 20%. A sell-all quote can take a much worse route than smaller sales (a sale too big for pools that hold liquidity in a price range gets pushed through small ones), so if a passing quote loses far less than that fit predicted, Sellable refits to the passing quote instead. Liquid tokens need one quote; thin ones use up to `MAX_QUOTES_PER_TOKEN` (default 5). The reported number is the best *passing* quote, so it is a lower bound and never an extrapolation.
 
 **Grounding.** Every number is a Fact with an ID, value, display string and source (`CoinGecko API` + endpoint + GeckoTerminal link, `Solana RPC` + slot + Solscan link, `Jupiter` + request + slot, or `Derived` + formula + input fact IDs). Before any text is shown, `validateNarrative` checks every sentence: each figure must appear in a fact *that sentence cites*. An LLM draft that fails is sent back once with the problems listed, then replaced by the template brief. If a quote request fails, that position is shown as "not quoted" and left out of the totals.
 

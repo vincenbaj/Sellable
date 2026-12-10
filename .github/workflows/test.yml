@@ -28,7 +28,7 @@ jobs:
           node-version: ${{ matrix.node }}
           package-manager-cache: false # Sellable has no dependencies to install or cache
 
-      - name: Run the 77 offline tests
+      - name: Run the offline tests
         run: npm test
 
       - name: Start the web app and load it

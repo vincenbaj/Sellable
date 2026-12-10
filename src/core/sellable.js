@@ -16,6 +16,9 @@
  *     cap can land just above it again and again, leaving no passing quote at all.
  *  4. Once a real size passes, aim at 95% of the cap inside the bracket, falling back to log-space
  *     bisection when the model would barely move. Stop when the bracket is within 20% or quotes run out.
+ *  5. If a passing quote lost far less than the model predicted (a sell-all quote routed through small
+ *     pools makes the market look much thinner than it is), fit the depth to that passing quote instead,
+ *     or bisect when its loss is too small to fit.
  * The sellable figure is always a real Jupiter quote that passed the cap (a lower bound).
  * CoinGecko's reported token-side liquidity gives the starting guess and a model estimate
  * we compare against what routing actually delivers.
@@ -108,7 +111,27 @@ export async function measureSellability({ rawAmount, decimals, priceUsd, capPct
     };
     // aim under the cap until something bigger than the test sale has passed, then close in
     const aim = () => (lo === probe ? 0.85 : 0.95);
-    let f = guess(hi, aim());
+    // The failing quote is usually the best evidence, but a sell-all quote can take a much worse route than
+    // smaller sales: a sale too big for pools that hold liquidity in a price range gets pushed through small
+    // pools instead. Fitted to that quote, the market looks far thinner than it is and every guess lands at a
+    // tiny size. So once a guess has passed, check it against the model: if it lost under a quarter of what the
+    // model predicted, the passing quote takes over (or, if its loss is too small to fit, we bisect). A narrower
+    // miss is normal curvature and keeps the usual guess.
+    const impactOf = (r) => r.slippagePct - (feeFloorPct ?? 0);
+    const measurable = (r) => impactOf(r) >= Math.max(0.1, room * 0.05);
+    const nextGuess = () => {
+      const dHi = fitDepth(hi);
+      if (lo && lo !== probe && dHi) {
+        const predictedPct = (100 * lo.inUsd) / (dHi + lo.inUsd);
+        if (impactOf(lo) < predictedPct / 4) {
+          if (!measurable(lo)) return NaN; // → log-space bisection
+          const dLo = fitDepth(lo);
+          if (dLo) return cpmmMaxSellUsd(room * aim(), dLo) / markUsd;
+        }
+      }
+      return guess(hi, aim());
+    };
+    let f = nextGuess();
 
     for (let i = quotes.length; lo && i < maxQuotes; i++) {
       const upper = hi.fraction;
@@ -120,7 +143,7 @@ export async function measureSellability({ rawAmount, decimals, priceUsd, capPct
       if (!r) break;
       if (passes(r)) lo = r;
       else hi = r;
-      f = guess(hi, aim());
+      f = nextGuess();
     }
   }
 
