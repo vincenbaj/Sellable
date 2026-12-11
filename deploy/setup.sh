@@ -41,7 +41,9 @@ PORT="${PORT:-8787}"
 echo "OK"
 
 step "2/6 Checking keys and running the tests"
-npm run --silent doctor || fail "The doctor found a problem (marked ✗ above). Fix .env and run this again."
+# Clean environment, like the systemd service: settings exported in ~/.bashrc for other programs (another
+# bot's TELEGRAM_BOT_TOKEN, say) would otherwise override .env here and test the wrong bot.
+env -i HOME="$HOME" PATH="$PATH" npm run --silent doctor || fail "The doctor found a problem (marked ✗ above). Fix .env and run this again."
 npm test --silent > /tmp/sellable-test.log 2>&1 || { tail -30 /tmp/sellable-test.log; fail "Tests failed (output above)."; }
 grep -E '^# (pass|fail)' /tmp/sellable-test.log || true
 

@@ -7,7 +7,7 @@ import { createClients, createLlm, runAgent, runCheck } from './agent/index.js';
 import { stateStore, watchOnce } from './agent/watch.js';
 import { isSolanaAddress, sleep } from './lib/util.js';
 import { fetchJson } from './lib/http.js';
-import { alertToTelegramHtml, createTelegram } from './notify/telegram.js';
+import { alertToTelegramHtml, createTelegram, watchingStartedHtml } from './notify/telegram.js';
 import { renderMarkdown, renderTerminal } from './render.js';
 import { startServer } from './server.js';
 import { USDC, WSOL } from './sources/solana.js';
@@ -219,7 +219,7 @@ async function main() {
           console.log(`\n[${t}] Baseline saved. Alerts fire on: sellable value −${cfg.watch.sellableDropPct}%, liquidity −${cfg.watch.liquidityDropPct}%, a top holder selling ≥${cfg.watch.holderSellPct}%, new high-risk flags.`);
           if (telegram) {
             await telegram
-              .send(`👀 Sellable is watching <code>${wallet}</code>\nSellable now: ${report.facts.find((f) => f.id === report.walletFactIds.sellable)?.display} of ${report.facts.find((f) => f.id === report.walletFactIds.mark)?.display}`)
+              .send(watchingStartedHtml(wallet, report))
               .catch((e) => log(`Telegram: ${e.message}`));
           }
         } else if (!alerts.length) {

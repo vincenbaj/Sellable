@@ -16,6 +16,14 @@ export function createTelegram({ botToken, chatId } = {}) {
   };
 }
 
+/** The message sent when a watch starts, so you know alerts will reach this chat. */
+export function watchingStartedHtml(wallet, report) {
+  const fact = (id) => report?.facts?.find((f) => f.id === id)?.display;
+  const sellable = fact(report?.walletFactIds?.sellable);
+  const mark = fact(report?.walletFactIds?.mark);
+  return `👀 Sellable is watching <code>${escapeHtml(wallet)}</code>${sellable ? `\nSellable now: ${escapeHtml(sellable)} of ${escapeHtml(mark ?? '?')}` : ''}`;
+}
+
 export function alertToTelegramHtml(alert) {
   const icon = alert.severity === 'high' ? '🚨' : alert.severity === 'medium' ? '⚠️' : 'ℹ️';
   const links = (alert.links ?? []).map((l) => `<a href="${escapeHtml(l.url)}">${escapeHtml(l.label)}</a>`).join(' · ');

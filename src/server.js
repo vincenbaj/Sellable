@@ -8,7 +8,7 @@ import { runAgent, runCheck } from './agent/index.js';
 import { stateStore, watchOnce } from './agent/watch.js';
 import { isSolanaAddress, pLimit, shortAddr } from './lib/util.js';
 import { createCheckBot, formatCheckReply, formatWalletReply } from './notify/checkbot.js';
-import { alertToTelegramHtml } from './notify/telegram.js';
+import { alertToTelegramHtml, watchingStartedHtml } from './notify/telegram.js';
 import { renderMarkdown } from './render.js';
 
 const CACHE_MS = 60_000;
@@ -101,9 +101,10 @@ export function startServer({ cfg, clients, llm, telegram, checkBotFetch }) {
   const watchAllowed = (w) => !cfg.server.publicDemo || (cfg.server.publicWatchWallets ?? []).includes(w);
   const watchFile = path.join(cfg.dataDir, 'watching.json');
 
-  function startWatch(wallet, intervalSec) {
+  // `announce`: say on Telegram that watching started (a click on Start watching; not a restart restoring it)
+  function startWatch(wallet, intervalSec, { announce = false } = {}) {
     if (watchers.has(wallet)) return watchers.get(wallet);
-    const wt = { intervalSec, lastRun: null, lastError: null, timer: null };
+    const wt = { intervalSec, lastRun: null, lastError: null, timer: null, announce };
     watchers.set(wallet, wt);
     wt.timer = setInterval(() => watchTick(wallet), intervalSec * 1000);
     watchTick(wallet); // baseline now
@@ -132,7 +133,7 @@ export function startServer({ cfg, clients, llm, telegram, checkBotFetch }) {
     const wt = watchers.get(wallet);
     if (!wt) return;
     try {
-      const { alerts } = await watchOnce({
+      const { report, alerts } = await watchOnce({
         wallet,
         // background rescans skip the LLM brief: alerts come from snapshot diffs, not prose
         runScan: (w) => runCached(`watch:${w}`, (log) => runAgent(w, { cfg, clients, llm: null, log }), { refresh: true }),
@@ -141,7 +142,11 @@ export function startServer({ cfg, clients, llm, telegram, checkBotFetch }) {
       });
       wt.lastRun = new Date().toISOString();
       wt.lastError = null;
-      if (telegram) for (const a of alerts) await telegram.send(alertToTelegramHtml(a)).catch(() => {});
+      if (telegram && wt.announce) {
+        wt.announce = false;
+        await telegram.send(watchingStartedHtml(wallet, report)).catch((err) => console.error(`Telegram: ${err.message}`));
+      }
+      if (telegram) for (const a of alerts) await telegram.send(alertToTelegramHtml(a)).catch((err) => console.error(`Telegram: ${err.message}`));
     } catch (err) {
       wt.lastError = err.message;
     }
@@ -239,7 +244,7 @@ export function startServer({ cfg, clients, llm, telegram, checkBotFetch }) {
         return send(res, 403, { error: 'Watching is turned off on the public demo, since it would rescan wallets around the clock. Run Sellable yourself (see the README) to watch a wallet and get Telegram alerts.' });
       }
       if (url.pathname === '/api/watch' && req.method === 'POST') {
-        const wt = startWatch(wallet, Math.max(30, Number(url.searchParams.get('interval')) || cfg.watch.intervalSec));
+        const wt = startWatch(wallet, Math.max(30, Number(url.searchParams.get('interval')) || cfg.watch.intervalSec), { announce: true });
         await saveWatches();
         return send(res, 200, { watching: true, intervalSec: wt.intervalSec });
       }

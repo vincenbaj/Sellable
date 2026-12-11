@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { startServer } from '../src/server.js';
 import { fakeClients, MINTS, testConfig, WALLET } from './helpers.js';
 
-async function withServer(serverOpts, fn, { llm = null, dataDir = null } = {}) {
+async function withServer(serverOpts, fn, { llm = null, dataDir = null, telegram = null } = {}) {
   const cfg = {
     ...testConfig(),
     coingecko: { apiKey: 'x', tier: 'pro' },
@@ -17,7 +17,7 @@ async function withServer(serverOpts, fn, { llm = null, dataDir = null } = {}) {
   };
   const log = console.log;
   console.log = () => {}; // keep "Sellable is running at…" out of the test output
-  const server = startServer({ cfg, clients: fakeClients(), llm, telegram: null });
+  const server = startServer({ cfg, clients: fakeClients(), llm, telegram });
   await new Promise((r) => server.once('listening', r));
   console.log = log;
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -111,4 +111,30 @@ test('a watched wallet is still watched after a restart (a redeploy)', async () 
     await new Promise((r) => setTimeout(r, 50));
     assert.equal((await (await fetch(`${base}/api/alerts?wallet=${WALLET}`)).json()).watching, false);
   }, { dataDir });
+});
+
+test('Start watching says so on Telegram once; a restart that restores the watch stays quiet', async () => {
+  const dataDir = mkdtempSync(path.join(tmpdir(), 'sellable-srv-'));
+  const sent = [];
+  const telegram = { send: async (html) => sent.push(html) };
+  const waitForCheck = async (base) => {
+    for (let i = 0; i < 100; i++) {
+      const a = await (await fetch(`${base}/api/alerts?wallet=${WALLET}`)).json();
+      if (a.lastRun) return a;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    throw new Error('the first check never finished');
+  };
+  await withServer({}, async (base) => {
+    assert.equal((await fetch(`${base}/api/watch?wallet=${WALLET}`, { method: 'POST' })).status, 200);
+    await waitForCheck(base);
+    assert.equal(sent.length, 1);
+    assert.match(sent[0], /Sellable is watching <code>/);
+    assert.match(sent[0], /Sellable now: \$/);
+  }, { dataDir, telegram });
+  await withServer({}, async (base) => {
+    await waitForCheck(base);
+    assert.equal(sent.length, 1, 'no second "watching" message after a restart');
+    await fetch(`${base}/api/watch?wallet=${WALLET}`, { method: 'DELETE' });
+  }, { dataDir, telegram });
 });

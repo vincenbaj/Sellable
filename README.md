@@ -55,7 +55,7 @@ npm run scan -- <WALLET> --facts    # also list every figure with its source
 npm run scan -- <WALLET> --json     # full machine-readable report
 npm run check -- <TOKEN> --usd 500  # before you buy: round trip on $500 of a token
 npm run watch -- <WALLET>           # rescan every 5 min and alert on changes
-npm test                            # 85 offline tests (parsers, sellable search, grounding, alerts, checks, pipeline)
+npm test                            # 86 offline tests (parsers, sellable search, grounding, alerts, checks, pipeline)
 ```
 
 GitHub runs the same tests on Node 20, 22 and 24 after every push, from a fresh clone with no keys, and also starts the web app to check it loads. The badge at the top shows the latest result.
