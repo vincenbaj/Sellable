@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import dns from 'node:dns';
+import net from 'node:net';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -11,6 +13,13 @@ import { alertToTelegramHtml, createTelegram, watchingStartedHtml } from './noti
 import { renderMarkdown, renderTerminal } from './render.js';
 import { startServer } from './server.js';
 import { USDC, WSOL } from './sources/solana.js';
+
+// Networking defaults for servers far from an API. Node gives each address only 250 ms to connect before trying
+// the next one, then fails with ETIMEDOUT; from the Singapore demo server, Telegram often takes longer, so alerts
+// failed while curl got through. Prefer IPv4 (every API Sellable calls has it; many servers have a broken IPv6
+// route) and give each attempt 2.5 s.
+dns.setDefaultResultOrder('ipv4first');
+net.setDefaultAutoSelectFamilyAttemptTimeout(2500);
 
 const HELP = `
 Sellable: what your Solana tokens are really worth if you sell.

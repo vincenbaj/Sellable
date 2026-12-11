@@ -279,3 +279,17 @@ test('Jupiter /order: during an outage the classic API answers, and /order is re
   assert.ok(orderCalls() > before, 'asked again after a minute');
   assert.equal(jup.status().orderOff, null, 'an outage does not switch /order off for good');
 });
+
+test('a network failure says why, not just "fetch failed", and never shows a bot token', async () => {
+  const failing = async () => {
+    throw Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('connect ENETUNREACH 2001:67c:4e8:f004::9:443'), { code: 'ENETUNREACH' }) });
+  };
+  await assert.rejects(
+    fetchJson('https://api.telegram.org/bot123456:SECRET/sendMessage', { fetchImpl: failing, retries: 0 }),
+    (err) => {
+      assert.match(err.message, /fetch failed \(ENETUNREACH connect ENETUNREACH 2001:67c:4e8:f004::9:443\)/);
+      assert.ok(!err.message.includes('SECRET'));
+      return true;
+    },
+  );
+});

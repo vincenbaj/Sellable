@@ -75,7 +75,9 @@ export async function fetchJson(url, { method = 'GET', headers = {}, body, timeo
         await sleep(backoff(attempt));
         continue;
       }
-      throw new HttpError(`Network error calling ${redact(url)}: ${err.message}`, { url: redact(url) });
+      // fetch only says "fetch failed"; the cause says why (ENETUNREACH on IPv6, ETIMEDOUT, ECONNRESET…)
+      const why = [err.cause?.code, err.cause?.message].filter(Boolean).join(' ');
+      throw new HttpError(`Network error calling ${redact(url)}: ${err.message}${why ? ` (${redact(why)})` : ''}`, { url: redact(url) });
     }
 
     const text = await res.text();
