@@ -1,4 +1,5 @@
-// Telegram bot for quick answers: "/check <token> [usd]" before you buy, "/wallet <address>" for a whole wallet.
+// Telegram bot for quick answers: "/check <token> [usd]" before you buy, "/wallet <address>" for a whole wallet,
+// "/watch <wallet>" for alerts in this chat when the wallet's sellable value or risks change.
 // Long-polls the Bot API (no webhook, no open port). The server runs the checks through its own queue,
 // cache and rate limits, so the bot and the website share one budget of API calls.
 import { fetchJson } from '../lib/http.js';
@@ -10,6 +11,8 @@ export const DEFAULT_CHECK_USD = 100;
 const COMMANDS = [
   { command: 'check', description: 'Before you buy: /check <token> [usd]' },
   { command: 'wallet', description: 'What a wallet could sell for: /wallet <address>' },
+  { command: 'watch', description: 'Alerts here when a wallet gets harder to sell: /watch <address>' },
+  { command: 'unwatch', description: 'Stop alerts' },
   { command: 'help', description: 'How to use this bot' },
 ];
 
@@ -18,12 +21,14 @@ export const HELP_HTML = [
   '',
   '<b>/check</b> &lt;token address&gt; [usd]: before you buy, what that many dollars of it would get you back (default $100)',
   '<b>/wallet</b> &lt;wallet address&gt;: what a whole wallet could actually be sold for',
+  '<b>/watch</b> &lt;wallet address&gt;: alerts here when liquidity is pulled, a top holder sells or the sellable value drops (one wallet per person; /unwatch to stop)',
   'Or just paste a token address.',
   '',
   '<i>Read-only: nothing is bought or signed. Not financial advice.</i>',
 ].join('\n');
 
-/** Text of a message → { cmd: 'check' | 'wallet' | 'help' | 'usage' | 'unknown', ... } or null to ignore. */
+/** Text of a message → { cmd: 'check' | 'wallet' | 'watch' | 'watching' | 'unwatch' | 'help' | 'usage' | 'unknown', ... }
+ *  or null to ignore. "/start watch_<wallet>" is what a t.me/<bot>?start=watch_<wallet> link sends. */
 export function parseCommand(text) {
   const parts = String(text ?? '').trim().split(/\s+/).filter(Boolean);
   if (!parts.length) return null;
@@ -33,7 +38,10 @@ export function parseCommand(text) {
     return isSolanaAddress(first) ? withUsd({ cmd: 'check', address: first }, rest[0]) : { cmd: 'help' };
   }
   const cmd = first.slice(1).split('@')[0].toLowerCase(); // "/check@SellableBot" in groups
+  if (cmd === 'start' && /^watch_/.test(rest[0] ?? '')) return { cmd: 'watch', address: rest[0].slice('watch_'.length) };
   if (cmd === 'start' || cmd === 'help') return { cmd: 'help' };
+  if (cmd === 'watch') return rest[0] ? { cmd: 'watch', address: rest[0] } : { cmd: 'watching' };
+  if (cmd === 'unwatch') return { cmd: 'unwatch' };
   if (cmd === 'check') return rest[0] ? withUsd({ cmd: 'check', address: rest[0] }, rest[1]) : { cmd: 'usage', of: 'check' };
   if (cmd === 'wallet') return rest[0] ? { cmd: 'wallet', address: rest[0] } : { cmd: 'usage', of: 'wallet' };
   return { cmd: 'unknown' };
@@ -132,16 +140,22 @@ export function createCheckBot({ token, handle, fetchImpl, log = console.log, po
     if (parsed.cmd === 'help') return send(chatId, HELP_HTML);
     if (parsed.cmd === 'usage') return send(chatId, USAGE_HTML[parsed.of], msg.message_id);
     if (parsed.cmd === 'unknown') return send(chatId, `I don't know that command.\n\n${HELP_HTML}`, msg.message_id);
+    if (parsed.cmd === 'watching' || parsed.cmd === 'unwatch') {
+      // quick answers: no scan, no placeholder
+      const html = await handle(parsed, msg.from ?? {}, chatId).catch((err) => `Couldn't do that: ${esc(err.message)}`);
+      return send(chatId, html, msg.message_id);
+    }
 
     const what = parsed.cmd === 'check' ? `${esc(shortAddr(parsed.address))} at ${fmtUsd(parsed.usd)}` : `wallet ${esc(shortAddr(parsed.address))}`;
     const wait = parsed.cmd === 'check' ? '10–30 seconds' : 'up to a minute';
-    const placeholder = await send(chatId, `Checking ${what} with live quotes. This takes ${wait}…`, msg.message_id);
+    const doing = parsed.cmd === 'watch' ? `Starting to watch ${what}: first, a live check` : `Checking ${what} with live quotes`;
+    const placeholder = await send(chatId, `${doing}. This takes ${wait}…`, msg.message_id);
     const placeholderId = placeholder?.result?.message_id;
     let html;
     try {
-      html = await handle(parsed, msg.from ?? {});
+      html = await handle(parsed, msg.from ?? {}, chatId);
     } catch (err) {
-      html = `Couldn't check that: ${esc(err.message)}`;
+      html = `Couldn't ${parsed.cmd === 'watch' ? 'watch' : 'check'} that: ${esc(err.message)}`;
     }
     if (placeholderId) await edit(chatId, placeholderId, html).catch(() => send(chatId, html, msg.message_id));
     else await send(chatId, html, msg.message_id);
@@ -182,6 +196,10 @@ export function createCheckBot({ token, handle, fetchImpl, log = console.log, po
     },
     stop() {
       stopped = true;
+    },
+    /** Message any chat that has talked to the bot (alerts for /watch). Throws on 403 when the user blocked it. */
+    sendTo(chatId, html) {
+      return send(chatId, html);
     },
   };
 }

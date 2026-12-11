@@ -73,6 +73,9 @@ export function loadConfig() {
     checkBot: {
       token: str('TELEGRAM_CHECK_BOT_TOKEN'),
       publicUrl: str('PUBLIC_URL').replace(/\/+$/, ''),
+      // /watch through the bot: how many wallets it watches for people in total, and how often (at least 5 min)
+      maxWatches: num('CHECK_BOT_MAX_WATCHES', 10),
+      watchIntervalSec: num('CHECK_BOT_WATCH_INTERVAL_SEC', 600),
     },
     telegram: {
       botToken: str('TELEGRAM_BOT_TOKEN'),

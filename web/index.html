@@ -246,6 +246,7 @@
     <p class="lede">Sellable rescans on a timer and alerts you when liquidity is pulled, a top holder sells, the sellable value drops, or a new risk appears<span id="tgNote"></span>.</p>
     <div class="watchbar">
       <button class="quiet" id="watchBtn" type="button">Start watching</button>
+      <a class="btn quiet" id="tgWatch" hidden target="_blank" rel="noopener">Get alerts on Telegram</a>
       <span class="muted" id="watchState"></span>
     </div>
     <ul class="alerts" id="alerts"></ul>
@@ -726,12 +727,20 @@ async function refreshAlerts() {
   try {
     const a = await (await fetch(`/api/alerts?wallet=${encodeURIComponent(report.wallet)}`)).json();
     if (a.watchable === false) {
-      // the public demo only watches its owner's demo wallet; say how to get watching instead of offering a button that can't work
+      // the public demo's website only watches its owner's demo wallet; anyone can still watch through the Telegram bot
       $('watchBtn').hidden = true;
-      $('watchState').innerHTML = 'Watching is off on this public demo. <a href="https://github.com/vincenbaj/Sellable#quick-start" target="_blank" rel="noopener">Run Sellable yourself</a> to watch a wallet and get alerts on Telegram.';
       $('alerts').innerHTML = '';
+      if (a.telegramWatchUrl) {
+        $('tgWatch').href = safeUrl(a.telegramWatchUrl);
+        $('tgWatch').hidden = false;
+        $('watchState').textContent = 'Opens Sellable\'s Telegram bot: tap Start and it messages you when this wallet gets harder to sell. One wallet per person.';
+      } else {
+        $('tgWatch').hidden = true;
+        $('watchState').innerHTML = 'Watching is off on this public demo. <a href="https://github.com/vincenbaj/Sellable#quick-start" target="_blank" rel="noopener">Run Sellable yourself</a> to watch a wallet and get alerts on Telegram.';
+      }
       return;
     }
+    $('tgWatch').hidden = true;
     $('watchBtn').hidden = false;
     $('watchBtn').dataset.watching = a.watching ? '1' : '0';
     $('watchBtn').textContent = a.watching ? 'Stop watching' : 'Start watching';

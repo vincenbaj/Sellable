@@ -96,24 +96,55 @@ export function startServer({ cfg, clients, llm, telegram, checkBotFetch }) {
   const checkKey = (mint, usd) => `check:${mint}:${usd}`;
   const check = (mint, usd, opts) => runCached(checkKey(mint, usd), (log) => runCheck(mint, { usd, cfg, clients, log }), opts);
 
-  // On the public demo, only the wallets in PUBLIC_WATCH_WALLETS can be watched (the owner's demo wallet), so
-  // visitors can't make the server rescan any wallet around the clock or send alerts to the owner's Telegram.
+  // Watching. One watcher per wallet, however many want alerts for it, so each wallet is rescanned once per
+  // interval. A watcher has subscribers: the website ("owner": alerts to the owner's TELEGRAM_BOT_TOKEN chat) and
+  // Telegram chats that sent /watch to the check bot (alerts to that chat).
+  // On the public demo, the website can only watch PUBLIC_WATCH_WALLETS (the owner's demo wallet), so visitors
+  // can't make the server rescan any wallet around the clock or send alerts to the owner's Telegram. Anyone can
+  // still /watch one wallet through the bot, within CHECK_BOT_MAX_WATCHES and at most once per interval.
   const watchAllowed = (w) => !cfg.server.publicDemo || (cfg.server.publicWatchWallets ?? []).includes(w);
   const watchFile = path.join(cfg.dataDir, 'watching.json');
+  // at least 5 minutes in real use; minWatchIntervalSec exists only so tests can run ticks quickly
+  const botWatchIntervalSec = Math.max(cfg.checkBot?.minWatchIntervalSec ?? 300, cfg.checkBot?.watchIntervalSec ?? 600);
+  const botMaxWatches = cfg.checkBot?.maxWatches ?? 10;
+  let botName = null; // the check bot's @username, once it has started
 
-  // `announce`: say on Telegram that watching started (a click on Start watching; not a restart restoring it)
-  function startWatch(wallet, intervalSec, { announce = false } = {}) {
-    if (watchers.has(wallet)) return watchers.get(wallet);
-    const wt = { intervalSec, lastRun: null, lastError: null, timer: null, announce };
-    watchers.set(wallet, wt);
-    wt.timer = setInterval(() => watchTick(wallet), intervalSec * 1000);
-    watchTick(wallet); // baseline now
-    return wt;
+  const hasSubscribers = (wt) => wt.owner || wt.chats.size > 0;
+  const intervalOf = (wt) => Math.min(wt.owner ? wt.ownerIntervalSec : Infinity, wt.chats.size ? botWatchIntervalSec : Infinity);
+  const watcherOf = (wallet) => {
+    if (!watchers.has(wallet)) {
+      watchers.set(wallet, { owner: false, ownerIntervalSec: cfg.watch.intervalSec, chats: new Map(), intervalSec: null, timer: null, lastRun: null, lastError: null, announce: false });
+    }
+    return watchers.get(wallet);
+  };
+  /** Start, retime or stop a wallet's timer after its subscribers changed. A new watcher checks right away. */
+  function reschedule(wallet) {
+    const wt = watchers.get(wallet);
+    if (!wt) return;
+    if (!hasSubscribers(wt)) {
+      clearInterval(wt.timer);
+      watchers.delete(wallet);
+      return;
+    }
+    const sec = intervalOf(wt);
+    if (wt.timer && wt.intervalSec === sec) return;
+    const isNew = !wt.timer;
+    clearInterval(wt.timer);
+    wt.intervalSec = sec;
+    wt.timer = setInterval(() => watchTick(wallet), sec * 1000);
+    if (isNew) watchTick(wallet); // baseline now
   }
+  const chatWatch = (chatId) => [...watchers].find(([, wt]) => wt.chats.has(chatId))?.[0] ?? null;
+  const botWatchCount = () => [...watchers.values()].reduce((n, wt) => n + wt.chats.size, 0);
 
   // Watches survive a restart (a redeploy on the server), so a watched wallet keeps being watched.
   async function saveWatches() {
-    const list = [...watchers].map(([wallet, wt]) => ({ wallet, intervalSec: wt.intervalSec }));
+    const list = [...watchers].map(([wallet, wt]) => ({
+      wallet,
+      owner: wt.owner,
+      intervalSec: wt.ownerIntervalSec,
+      chats: [...wt.chats].map(([chatId, c]) => ({ chatId, userId: c.userId })),
+    }));
     try {
       await mkdir(cfg.dataDir, { recursive: true });
       await writeFile(watchFile, JSON.stringify(list, null, 2));
@@ -121,13 +152,44 @@ export function startServer({ cfg, clients, llm, telegram, checkBotFetch }) {
       console.error(`Couldn't save the watch list: ${err.message}`);
     }
   }
-  readFile(watchFile, 'utf8')
-    .then((text) => {
-      for (const { wallet, intervalSec } of JSON.parse(text)) {
-        if (isSolanaAddress(wallet) && watchAllowed(wallet)) startWatch(wallet, Math.max(30, Number(intervalSec) || cfg.watch.intervalSec));
+  async function restoreWatches() {
+    let list;
+    try {
+      list = JSON.parse(await readFile(watchFile, 'utf8'));
+    } catch {
+      return; // no saved watches yet
+    }
+    for (const w of list) {
+      if (!isSolanaAddress(w.wallet)) continue;
+      const wt = watcherOf(w.wallet);
+      // files from before bot watches have no "owner" field: those were all website watches
+      if ((w.owner ?? true) && watchAllowed(w.wallet)) {
+        wt.owner = true;
+        wt.ownerIntervalSec = Math.max(30, Number(w.intervalSec) || cfg.watch.intervalSec);
       }
-    })
-    .catch(() => {}); // no saved watches yet
+      if (bot) for (const c of w.chats ?? []) if (botWatchCount() < botMaxWatches) wt.chats.set(c.chatId, { userId: c.userId });
+      reschedule(w.wallet);
+    }
+  }
+
+  const botAlertHtml = (wallet, html) => {
+    const link = pageLink(`wallet=${wallet}`);
+    return `${html}\n${link ? `<a href="${link}">Full breakdown</a> · ` : ''}/unwatch to stop`;
+  };
+  // A chat that blocked the bot (403) or no longer exists (400 chat not found) stops being watched.
+  async function sendToChat(wallet, chatId, html) {
+    try {
+      await bot.sendTo(chatId, html);
+    } catch (err) {
+      if (err.status === 403 || (err.status === 400 && /chat not found/i.test(err.message))) {
+        watchers.get(wallet)?.chats.delete(chatId);
+        reschedule(wallet);
+        await saveWatches();
+      } else {
+        console.error(`Check bot: ${err.message}`);
+      }
+    }
+  }
 
   async function watchTick(wallet) {
     const wt = watchers.get(wallet);
@@ -142,11 +204,15 @@ export function startServer({ cfg, clients, llm, telegram, checkBotFetch }) {
       });
       wt.lastRun = new Date().toISOString();
       wt.lastError = null;
-      if (telegram && wt.announce) {
+      if (telegram && wt.owner && wt.announce) {
         wt.announce = false;
         await telegram.send(watchingStartedHtml(wallet, report)).catch((err) => console.error(`Telegram: ${err.message}`));
       }
-      if (telegram) for (const a of alerts) await telegram.send(alertToTelegramHtml(a)).catch((err) => console.error(`Telegram: ${err.message}`));
+      for (const a of alerts) {
+        const html = alertToTelegramHtml(a);
+        if (telegram && wt.owner) await telegram.send(html).catch((err) => console.error(`Telegram: ${err.message}`));
+        if (bot) for (const chatId of [...wt.chats.keys()]) await sendToChat(wallet, chatId, botAlertHtml(wallet, html));
+      }
     } catch (err) {
       wt.lastError = err.message;
     }
@@ -230,28 +296,46 @@ export function startServer({ cfg, clients, llm, telegram, checkBotFetch }) {
         return send(res, 200, renderMarkdown(report), 'text/markdown; charset=utf-8');
       }
       if (url.pathname === '/api/alerts') {
+        // "watching" means the website's own watch; Telegram subscribers don't show here
         const wt = watchers.get(wallet);
+        const mine = Boolean(wt?.owner);
         return send(res, 200, {
-          watching: Boolean(wt),
-          intervalSec: wt?.intervalSec ?? null,
-          lastRun: wt?.lastRun ?? null,
-          lastError: wt?.lastError ?? null,
+          watching: mine,
+          intervalSec: mine ? wt.intervalSec : null,
+          lastRun: mine ? wt.lastRun : null,
+          lastError: mine ? wt.lastError : null,
           alerts: watchAllowed(wallet) ? await store.recentAlerts(wallet, 50) : [],
           watchable: watchAllowed(wallet),
+          // where the page can't watch, anyone can still get this wallet's alerts from the check bot
+          telegramWatchUrl: bot && botName ? `https://t.me/${botName}?start=watch_${wallet}` : null,
         });
       }
       if (url.pathname === '/api/watch' && !watchAllowed(wallet)) {
         return send(res, 403, { error: 'Watching is turned off on the public demo, since it would rescan wallets around the clock. Run Sellable yourself (see the README) to watch a wallet and get Telegram alerts.' });
       }
       if (url.pathname === '/api/watch' && req.method === 'POST') {
-        const wt = startWatch(wallet, Math.max(30, Number(url.searchParams.get('interval')) || cfg.watch.intervalSec), { announce: true });
+        const wt = watcherOf(wallet);
+        if (!wt.owner) {
+          wt.owner = true;
+          wt.announce = true;
+          wt.ownerIntervalSec = Math.max(30, Number(url.searchParams.get('interval')) || cfg.watch.intervalSec);
+          // already running for Telegram subscribers: the next check is the owner's first, so say so now
+          if (wt.timer && wt.lastRun && telegram) {
+            wt.announce = false;
+            const cached = cache.get(`watch:${wallet}`)?.report;
+            telegram.send(watchingStartedHtml(wallet, cached)).catch((err) => console.error(`Telegram: ${err.message}`));
+          }
+        }
+        reschedule(wallet);
         await saveWatches();
         return send(res, 200, { watching: true, intervalSec: wt.intervalSec });
       }
       if (url.pathname === '/api/watch' && req.method === 'DELETE') {
         const wt = watchers.get(wallet);
-        if (wt) clearInterval(wt.timer);
-        watchers.delete(wallet);
+        if (wt) {
+          wt.owner = false;
+          reschedule(wallet);
+        }
         await saveWatches();
         return send(res, 200, { watching: false });
       }
@@ -266,9 +350,55 @@ export function startServer({ cfg, clients, llm, telegram, checkBotFetch }) {
   const bot = createCheckBot({
     token: cfg.checkBot?.token,
     fetchImpl: checkBotFetch,
-    handle: async (c, from) => {
-      if (!isSolanaAddress(c.address)) throw new Error("that doesn't look like a Solana address.");
+    handle: async (c, from, chatId) => {
       const who = `tg:${from.id ?? 'unknown'}`;
+      if (c.cmd === 'unwatch' || c.cmd === 'watching') {
+        const current = chatWatch(chatId);
+        if (c.cmd === 'watching') {
+          return current
+            ? `You're watching <code>${current}</code>. I'll message you here when something changes. /unwatch to stop.`
+            : 'You\'re not watching a wallet. Send <code>/watch &lt;wallet address&gt;</code> to get alerts here.';
+        }
+        if (!current) return 'You weren\'t watching a wallet.';
+        watchers.get(current).chats.delete(chatId);
+        reschedule(current);
+        await saveWatches();
+        return `Stopped watching <code>${current}</code>.`;
+      }
+      if (!isSolanaAddress(c.address)) throw new Error("that doesn't look like a Solana address.");
+      if (c.cmd === 'watch') {
+        const previous = chatWatch(chatId);
+        if (previous !== c.address && botWatchCount() - (previous ? 1 : 0) >= botMaxWatches) {
+          throw new Error(`this demo is already watching ${botMaxWatches} wallets for people, which is all it has room for. Run Sellable yourself (see the README) to watch any wallet.`);
+        }
+        const blocked = admit(who, `watch:${c.address}`);
+        if (blocked) throw new Error(blocked.error);
+        if (previous && previous !== c.address) {
+          watchers.get(previous).chats.delete(chatId); // one wallet per person: the new one replaces it
+          reschedule(previous);
+        }
+        const wt = watcherOf(c.address);
+        wt.chats.set(chatId, { userId: from.id ?? null });
+        reschedule(c.address);
+        let report;
+        try {
+          report = await runCached(`watch:${c.address}`, (log) => runAgent(c.address, { cfg, clients, llm: null, log }));
+        } catch (err) {
+          wt.chats.delete(chatId); // a wallet that can't be scanned can't be watched
+          reschedule(c.address);
+          await saveWatches();
+          throw err;
+        }
+        await saveWatches();
+        const every = Math.round((watchers.get(c.address)?.intervalSec ?? botWatchIntervalSec) / 60);
+        return [
+          watchingStartedHtml(c.address, report),
+          '',
+          `I'll check it every ${every <= 1 ? 'minute' : `${every} minutes`} and message you here if liquidity is pulled, a top holder sells, the sellable value drops ${cfg.watch.sellableDropPct}% or more, or a new high-risk flag appears.`,
+          previous && previous !== c.address ? `(That replaces <code>${previous}</code>: one wallet per person.)` : null,
+          '/unwatch to stop.',
+        ].filter((x) => x !== null).join('\n');
+      }
       if (c.cmd === 'check') {
         if (!(c.usd >= CHECK_LIMITS.minUsd && c.usd <= CHECK_LIMITS.maxUsd)) {
           throw new Error(`pick an amount between $${CHECK_LIMITS.minUsd} and $${CHECK_LIMITS.maxUsd.toLocaleString('en-US')}.`);
@@ -282,7 +412,13 @@ export function startServer({ cfg, clients, llm, telegram, checkBotFetch }) {
       return formatWalletReply(await scan(c.address), pageLink(`wallet=${c.address}`));
     },
   });
-  if (bot) bot.start().then((name) => console.log(`Check bot is answering${name ? ` as @${name}` : ''} on Telegram`));
+  if (bot) {
+    bot.start().then((name) => {
+      botName = name;
+      console.log(`Check bot is answering${name ? ` as @${name}` : ''} on Telegram`);
+    });
+  }
+  restoreWatches();
   server.on('close', () => {
     bot?.stop();
     for (const wt of watchers.values()) clearInterval(wt.timer);

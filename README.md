@@ -16,12 +16,12 @@ Sellable is an AI agent for Solana holders of long-tail tokens. Give it a wallet
 
 It also checks **before you buy**: give it a token and an amount ("$500 of this") and it quotes the buy on Jupiter, then measures how much of what you'd receive you could sell straight back. That shows the round-trip loss and the same risk flags before you spend anything.
 
-The same checks work from **Telegram**: message the bot `/check <token> 500` (or just paste a token address) and it replies in seconds with the round trip, how much sells back within 5%, the top warning, and a link to the full breakdown. `/wallet <address>` does a whole wallet.
+The same checks work from **Telegram**: message the bot `/check <token> 500` (or just paste a token address) and it replies in seconds with the round trip, how much sells back within 5%, the top warning, and a link to the full breakdown. `/wallet <address>` does a whole wallet. `/watch <wallet>` keeps watching one wallet and messages you in that chat when it gets harder to sell (`/unwatch` to stop); on the website, **Get alerts on Telegram** does the same in one tap.
 
 > A brief reads like: *Your wallet shows $X at CoinGecko prices, but only $Y can be sold right now within the 5% slippage cap, a Z% haircut [F2, F3, F1, F4].* Each [F#] links to the figure's source.
 
 - **Demo video:** _add your YouTube / Loom / X link here_
-- **Live demo:** [http://129.226.192.241](http://129.226.192.241) (public demo mode: 10 new checks per visitor every 10 minutes; watching is on only for the demo wallet, so run it yourself to watch your own)
+- **Live demo:** [http://129.226.192.241](http://129.226.192.241) (public demo mode: 10 new checks per visitor every 10 minutes; to watch a wallet there, use **Get alerts on Telegram**, which watches one wallet per person through the bot)
 
 | Check before you buy | Position detail | Explained alert |
 |---|---|---|
@@ -55,7 +55,7 @@ npm run scan -- <WALLET> --facts    # also list every figure with its source
 npm run scan -- <WALLET> --json     # full machine-readable report
 npm run check -- <TOKEN> --usd 500  # before you buy: round trip on $500 of a token
 npm run watch -- <WALLET>           # rescan every 5 min and alert on changes
-npm test                            # 87 offline tests (parsers, sellable search, grounding, alerts, checks, pipeline)
+npm test                            # 93 offline tests (parsers, sellable search, grounding, alerts, checks, pipeline)
 ```
 
 GitHub runs the same tests on Node 20, 22 and 24 after every push, from a fresh clone with no keys, and also starts the web app to check it loads. The badge at the top shows the latest result.
@@ -69,7 +69,7 @@ Keys:
 | `SOLANA_RPC_URL` | recommended | Any mainnet RPC (public endpoint works, but is rate-limited) |
 | `LLM_API_KEY` | optional | Anthropic or any OpenAI-compatible API. Without it the brief is written from a template that always passes the grounding check |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | optional | Alerts to Telegram |
-| `TELEGRAM_CHECK_BOT_TOKEN`, `PUBLIC_URL` | optional | A bot people message for `/check` and `/wallet` (create it with @BotFather; run it on one machine only). `PUBLIC_URL` makes replies link to the full page |
+| `TELEGRAM_CHECK_BOT_TOKEN`, `PUBLIC_URL` | optional | A bot people message for `/check`, `/wallet` and `/watch` (create it with @BotFather; run it on one machine only). `PUBLIC_URL` makes replies link to the full page. `CHECK_BOT_MAX_WATCHES` (default 10) and `CHECK_BOT_WATCH_INTERVAL_SEC` (default 600, at least 300) limit `/watch` |
 
 ## How CoinGecko API is used
 
@@ -152,7 +152,7 @@ deploy/               setup script, systemd unit and Caddyfile for a public demo
 
 Sellable is built to run on your own machine. To put it on a server for others to try, set `PUBLIC_DEMO=1` in that server's `.env`:
 
-- **Watching is off, except for your own wallets.** Background rescans of strangers' wallets would run around the clock and send alerts to your Telegram, so the page explains how to run Sellable yourself instead. List your own wallets in `PUBLIC_WATCH_WALLETS` to keep watching them on the server, with alerts to your Telegram bot; watches resume after a restart.
+- **Watching is off, except for your own wallets.** Background rescans of strangers' wallets would run around the clock and send alerts to your Telegram, so the page explains how to run Sellable yourself instead. List your own wallets in `PUBLIC_WATCH_WALLETS` to keep watching them on the server, with alerts to your Telegram bot; watches resume after a restart. Visitors can still watch through the check bot: `/watch` takes one wallet per person, alerts go to that person's own chat, the server watches at most `CHECK_BOT_MAX_WATCHES` wallets this way (10), and checks each at most every `CHECK_BOT_WATCH_INTERVAL_SEC` (10 minutes). Each wallet is scanned once per check however many people watch it, and someone who blocks the bot stops being watched.
 - **Each visitor gets 10 new scans or checks every 10 minutes** (`JOBS_PER_IP_PER_10_MIN`), and at most 6 jobs wait at once (`MAX_QUEUE`). Repeating a recent result is free.
 - **`LLM_DAILY_LIMIT`** caps LLM-written briefs per day; after that the template writes them.
 - **`TRUST_PROXY=1`** behind Caddy or nginx, so limits apply per visitor.
