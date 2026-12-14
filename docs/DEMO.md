@@ -2,29 +2,29 @@
 
 One user (someone holding long-tail Solana tokens), one painful gap (what the wallet says vs what actually comes out), and proof that every number is real. Each scene notes the judging criterion it serves.
 
-Numbers below are from live runs on 8 and 12 Dec and will have moved. On camera, read what's on screen, never these.
+Numbers below are from live runs on 8 and 14 Dec and will have moved. On camera, read what's on screen, never these.
 
 ## Before recording
 
 Everything is recorded on the public site, http://129.226.192.241, the same address judges get.
 
-1. On the server, `~/Sellable/.env` has `PUBLIC_WATCH_WALLETS=6K6BvEW131wbkhvssFp8PsMXVXUEw8JiCDn9sGLqmePL` (your wallet), `WATCH_INTERVAL_SEC=60` (so the alert arrives within a minute), `ALERT_SELLABLE_DROP_PCT=10` (sending your USDC lowers the sellable value by about 16%, under the usual 20% alert line), and the alerts bot's `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. Then `cd ~/Sellable && git pull && bash deploy/setup.sh`: the doctor in it should be all green.
+1. On the server, `~/Sellable/.env` has `PUBLIC_WATCH_WALLETS=DCUkLEpMciXZXTpsSDUZ637woz2KoJsfrQ3iaBrBYFkv` (your own demo wallet), `WATCH_INTERVAL_SEC=60` (so the alert arrives within a minute), `ALERT_SELLABLE_DROP_PCT=20`, and the alerts bot's `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. Then `cd ~/Sellable && git pull && bash deploy/setup.sh`: the doctor in it should be all green.
 2. Stop any `npm run watch` or `npm start` on your Mac, so the alert doesn't arrive twice.
-3. Open each page in **its own browser tab** and let it finish loading. Results stay on the page, so switching tabs on camera is instant. (The server only caches for 60 seconds, so don't rely on re-running. The public site also allows 10 new checks per visitor every 10 minutes; these tabs use 4 or 5.)
+3. Open each page in **its own browser tab** and let it finish loading. Results stay on the page, so switching tabs on camera is instant. (The server only caches for 60 seconds, so don't rely on re-running. The public site also allows 10 new checks per visitor every 10 minutes; these tabs use 4.)
    - Tab 1, big wallet: `http://129.226.192.241/?wallet=4GELppbfrevo3eQ8nAywmN2irRrCeGTSmQ19vwzyTS8P`
    - Tab 2, $500 of TWO: `http://129.226.192.241/?mint=7jHGjfwer6d7eMjvPuHJdxpRxsQk7TDZ7BxVyHEFpump&usd=500`
-   - Tab 3, your wallet with the TWO position opened: `http://129.226.192.241/?wallet=6K6BvEW131wbkhvssFp8PsMXVXUEw8JiCDn9sGLqmePL`
+   - Tab 3, one of TWO's top holders (someone else's wallet), with the TWO position opened: `http://129.226.192.241/?wallet=6K6BvEW131wbkhvssFp8PsMXVXUEw8JiCDn9sGLqmePL`
    - Tab 4, Jupiter: in tab 2, click **Compare this buy on Jupiter**, type 500 in the USDC box and let the quote load
-   - Tab 5, your wallet again, left at the top: `http://129.226.192.241/?wallet=6K6BvEW131wbkhvssFp8PsMXVXUEw8JiCDn9sGLqmePL`
-4. Telegram open beside the browser with two chats: **Sellable Alerts** (where scene 6's alert lands) and **@SellableCheck_bot**. In the bot chat, clear the history, then send `/check 7jHGjfwer6d7eMjvPuHJdxpRxsQk7TDZ7BxVyHEFpump 500` and let it reply. Don't `/watch` your wallet in the bot chat, or scene 6's alert arrives twice. Phantom (or your wallet) ready to send the wallet's USDC to your other wallet, with a little SOL in it for the fee.
+   - Tab 5, your own demo wallet: `http://129.226.192.241/?wallet=DCUkLEpMciXZXTpsSDUZ637woz2KoJsfrQ3iaBrBYFkv`
+4. Telegram open beside the browser with two chats: **Sellable Alerts** (where scene 6's alert lands) and **@SellableCheck_bot**. In the bot chat, clear the history, then send `/check 7jHGjfwer6d7eMjvPuHJdxpRxsQk7TDZ7BxVyHEFpump 500` and let it reply. Don't `/watch` your demo wallet in the bot chat, or scene 6's alert arrives twice. Phantom (or your wallet) ready to send the demo wallet's KLED to your other wallet.
 5. Browser zoom about 110–125% so text is readable in the video. Close unrelated tabs and hide the bookmarks bar (Cmd+Shift+B).
 6. Record with Cmd+Shift+5 → "Record Selected Portion", microphone on (Options). Do one timed practice run first.
 
-The big wallet in tab 1 is a public address found onchain. Talk about the numbers only, nothing about who owns it.
+The wallets in tabs 1 and 3 are public addresses found onchain. Talk about their numbers only, nothing about who owns them.
 
 ## Script
 
-About 390 spoken words: roughly 2½ minutes of talking at a calm pace, leaving time for clicks and pauses. Figures in [brackets] are from the 8 and 12 Dec runs. Say whatever is on screen instead. If you run long, shorten scene 2 first.
+About 390 spoken words: roughly 2½ minutes of talking at a calm pace, leaving time for clicks and pauses. Figures in [brackets] are from the 8 and 14 Dec runs. Say whatever is on screen instead. If you run long, shorten scene 2 first.
 
 ### 1 · The gap (0:00–0:15) · Usefulness
 **Screen:** tab 1, big wallet, top of the page.
@@ -39,15 +39,15 @@ About 390 spoken words: roughly 2½ minutes of talking at a calm pace, leaving t
 ### 3 · Check before you buy (0:30–1:15) · Usefulness, CoinGecko, Solana
 **Screen:** tab 2 (TWO at $500).
 
-> The best time to check is before you buy. Say I put $500 into TWO, a new pump.fun token. Selling straight back returns [$485], just a [3%] round trip.
+> The best time to check is before you buy. Say I put $500 into TWO, a new pump.fun token. Selling straight back returns [$486], just a [3%] round trip.
 
-**Screen:** scroll down to the TWO position (it opens by itself); point at *If you buy, the way out*, the dots, then the liquidity and volume rows.
+**Screen:** scroll down to the TWO position (it opens by itself); point at *If you buy, the way out*, then the liquidity and volume rows. There's no chart here: one quote was enough.
 
-> Each dot is a live Jupiter quote, and one sale gets it all out. CoinGecko's data shows why: [$64,000] of liquidity on its side and [$2 million] of daily volume. And the mint, read onchain, shows no one can create more or freeze it.
+> One live Jupiter quote shows I could sell it all in one go. CoinGecko's data shows why: [$73,000] of liquidity on its side and [$2 million] of daily volume. And the mint, read onchain, shows no one can create more or freeze it.
 
-**Screen:** tab 3 (your wallet, TWO position open); point at *[11%] sellable* and the *You are a big part of the pool* flag.
+**Screen:** tab 3 (the top holder's wallet, TWO position open); point at the dots on the chart, then *[17%] sellable* and the *You are a big part of the pool* flag.
 
-> But that's $500. My wallet holds [$34,000] of the same token, [54%] of its liquidity, and only [11%] of it sells within 5%. Same token, very different exit.
+> But that's $500. One of TWO's top holders has [$53,000] of it, [73%] of its liquidity. Each dot here is a live Jupiter quote, and only [17%] sells within 5%. Same token, very different exit.
 
 ### 4 · Proof (1:15–1:40) · Execution
 **Screen:** back in tab 2, point at *Compare this buy on Jupiter*, then switch to tab 4 (the Jupiter page it opened, with $500 entered); point at the amount of TWO it would give you.
@@ -63,18 +63,18 @@ Point at the token amount, not Jupiter's percentage: Jupiter values the token at
 > And every number links to its source: CoinGecko, Jupiter or Solscan.
 
 ### 5 · An AI that can't make up numbers (1:40–2:00) · Agent
-**Screen:** tab 5 (your wallet), the brief; point at the grounding line.
+**Screen:** back to tab 3, scroll down to the brief; point at the grounding line.
 
-> This is my own wallet. Claude wrote this summary, but it can't make up numbers: every figure cites a fact, and code checks each one before it's shown. An invented number gets the draft rejected.
+> Claude wrote this summary of that wallet, but it can't make up numbers: every figure cites a fact, and code checks each one before it's shown. An invented number gets the draft rejected.
 
 ### 6 · It keeps watching (2:00–2:32) · Agent, Solana
-**Screen:** click *Start watching*, then send the USDC to your other wallet in your wallet app.
+**Screen:** tab 5 (your own demo wallet). Click *Start watching*, then send the KLED to your other wallet in your wallet app.
 
-> Sellable can also keep watching. I'll start watching, then send my USDC to another wallet.
+> Sellable can also keep watching. This one's my own wallet: I'll start watching, then send my KLED to another wallet.
 
 **Edit:** cut the wait. **Screen:** Telegram, the Sellable Alerts chat with the alert.
 
-> A minute later, on Telegram: [read the alert's first line]. It worked out why my sellable value dropped: the tokens left my wallet, not the market. A pulled pool or a top holder selling would be a red alert.
+> A minute later, on Telegram: [read the alert's first line]. It worked out why my sellable value dropped: my KLED left the wallet, not the market. A pulled pool or a top holder selling would be a red alert.
 
 ### 7 · Anyone can use it (2:32–2:44) · Usefulness
 **Screen:** Telegram, the @SellableCheck_bot chat with the `/check` reply.
@@ -91,7 +91,7 @@ Point at the token amount, not Jupiter's percentage: Jupiter values the token at
 Retake these in the same session as the recording, so the README matches what judges see:
 
 1. `docs/screenshots/verdict.png`: tab 2, from the tabs and input down to the "Back in USDC / Lost on the round trip" legend
-2. `docs/screenshots/position.png`: tab 3, your wallet's opened TWO position with its flags, chart and the caption under it
+2. `docs/screenshots/position.png`: tab 3, the top holder's opened TWO position with its flags, chart and the caption under it
 3. `docs/screenshots/alerts.png`: the explained Telegram alert
 
-Then update the caption under the screenshots in the README (it still describes ACAT and the old demo wallet), and on the server set `WATCH_INTERVAL_SEC` back to 300 and `ALERT_SELLABLE_DROP_PCT` back to 20.
+Then update the caption under the screenshots in the README (it still describes ACAT), and on the server set `WATCH_INTERVAL_SEC` back to 300.
