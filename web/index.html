@@ -45,6 +45,9 @@
   button.quiet, .btn.quiet { background: transparent; color: var(--ink); padding: 9px 14px; font-size: 15px; }
   button:disabled { opacity: .5; cursor: progress; }
   .hint { font-size: 14px; color: var(--steel); margin-top: 10px; }
+  .examples { margin-top: 6px; }
+  .examples a { color: var(--ink); font-weight: 600; }
+  #result { scroll-margin-top: 16px; }
   .tabs { display: flex; gap: 0; margin: 0 0 14px; border-bottom: 1.5px solid var(--rule); }
   .tabs button { all: unset; cursor: pointer; padding: 10px 2px; margin-right: 26px; font-weight: 650; font-size: 16px; color: var(--steel); border-bottom: 3px solid transparent; margin-bottom: -1.5px; }
   .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
@@ -206,6 +209,7 @@
       <button id="goCheck" type="submit">Check exit</button>
     </form>
     <div class="hint" id="hint">Read-only. Nothing is signed and no keys are needed. A scan takes 20–60 seconds because every sell size is a live quote.</div>
+    <div class="hint examples" id="examples">No address handy? Try an example: <a href="?mint=7jHGjfwer6d7eMjvPuHJdxpRxsQk7TDZ7BxVyHEFpump&amp;usd=500">$500 of TWO, before you buy</a></div>
     <div class="progress" id="progress" hidden><ul></ul></div>
     <div class="error" id="error" hidden></div>
   </section>
@@ -351,6 +355,8 @@ async function run(job, refresh = false) {
     report = body;
     history.replaceState(null, '', `?${qs}`);
     render();
+    // the intro fills the first screen, so bring the results into view once they're in
+    $('result').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
   } catch (err) {
     $('error').textContent = isCheck ? `Couldn't check this token: ${err.message}` : `Couldn't check this wallet: ${err.message}`;
     $('error').hidden = false;

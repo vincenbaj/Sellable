@@ -27,7 +27,7 @@ The wallets in tabs 1 and 3 are public addresses found onchain. Talk about their
 About 390 spoken words: roughly 2½ minutes of talking at a calm pace, leaving time for clicks and pauses. Figures in [brackets] are from the 8 and 14 Dec runs. Say whatever is on screen instead. If you run long, shorten scene 2 first.
 
 ### 1 · The gap (0:00–0:15) · Usefulness
-**Screen:** tab 1, big wallet, top of the page.
+**Screen:** tab 1, big wallet. The page scrolls to the results by itself once they load.
 
 > Hi, I'm Vincent, and this is Sellable. This Solana wallet says it's worth [$434,000]. But sell it, and only [$161,000] comes out without losing more than 5% to slippage. That gap is what Sellable measures.
 
