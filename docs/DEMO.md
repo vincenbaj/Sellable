@@ -24,7 +24,7 @@ The wallets in tabs 1 and 3 are public addresses found onchain. Talk about their
 
 ## Script
 
-About 390 spoken words: roughly 2½ minutes of talking at a calm pace, leaving time for clicks and pauses. Figures in [brackets] are from the 8 and 14 Dec runs. Say whatever is on screen instead. If you run long, shorten scene 2 first.
+About 400 spoken words: roughly 2½ minutes of talking at a calm pace, leaving time for clicks and pauses. Figures in [brackets] are from the 8 and 14 Dec runs. Say whatever is on screen instead. If you run long, shorten scene 2 first.
 
 ### 1 · The gap (0:00–0:15) · Usefulness
 **Screen:** tab 1, big wallet. The page scrolls to the results by itself once they load.
@@ -34,7 +34,7 @@ About 390 spoken words: roughly 2½ minutes of talking at a calm pace, leaving t
 ### 2 · What it is (0:15–0:30) · CoinGecko at work
 **Screen:** scroll down slowly to the wallet bar; point at the big striped block.
 
-> Sellable is an AI agent for people holding long-tail tokens, like pump.fun launches. CoinGecko's onchain data says what each token is worth and how risky it is. Jupiter's live quotes say what you'd actually get.
+> Sellable is an AI agent for long-tail token holders. CoinGecko's onchain data shows each token's worth and risk; Jupiter's live quotes show what you'd actually get.
 
 ### 3 · Check before you buy (0:30–1:15) · Usefulness, CoinGecko, Solana
 **Screen:** tab 2 (TWO at $500).
@@ -45,9 +45,9 @@ About 390 spoken words: roughly 2½ minutes of talking at a calm pace, leaving t
 
 > One live Jupiter quote shows I could sell it all in one go. CoinGecko's data shows why: [$73,000] of liquidity on its side and [$2 million] of daily volume. And the mint, read onchain, shows no one can create more or freeze it.
 
-**Screen:** tab 3 (the top holder's wallet, TWO position open); point at the dots on the chart, then *[17%] sellable* and the *You are a big part of the pool* flag.
+**Screen:** tab 3 (the top holder's wallet, TWO position open); point at the dots on the chart, then *[19%] sellable* and the *You are a big part of the pool* flag.
 
-> But that's $500. One of TWO's top holders has [$53,000] of it, [73%] of its liquidity. Each dot here is a live Jupiter quote, and only [17%] sells within 5%. Same token, very different exit.
+> But that's $500. One of TWO's top holders has [$67,000] of it, [80%] of its liquidity. Each dot here is a live Jupiter quote, and only [19%] sells within 5%. Same token, very different exit.
 
 ### 4 · Proof (1:15–1:40) · Execution
 **Screen:** back in tab 2, point at *Compare this buy on Jupiter*, then switch to tab 4 (the Jupiter page it opened, with $500 entered); point at the amount of TWO it would give you.
@@ -62,12 +62,12 @@ Point at the token amount, not Jupiter's percentage: Jupiter values the token at
 
 > And every number links to its source: CoinGecko, Jupiter or Solscan.
 
-### 5 · An AI that can't make up numbers (1:40–2:00) · Agent
-**Screen:** back to tab 3, scroll down to the brief; point at the grounding line.
+### 5 · An AI that can't make up numbers (1:40–2:05) · Agent
+**Screen:** back to tab 3, scroll down to the brief; point at each part of it as you say it, then the grounding line.
 
-> Claude wrote this summary of that wallet, but it can't make up numbers: every figure cites a fact, and code checks each one before it's shown. An invented number gets the draft rejected.
+> Claude sums it up in plain English: TWO is most of the gap, a full exit takes [6.5] hours of small sales, and the pool is just [five] days old. It can't make up numbers: every figure cites a fact, and code checks each one. An invented number gets the draft rejected.
 
-### 6 · It keeps watching (2:00–2:32) · Agent, Solana
+### 6 · It keeps watching (2:05–2:32) · Agent, Solana
 **Screen:** tab 5 (your own demo wallet). Click *Start watching*, then send the KLED to your other wallet in your wallet app.
 
 > Sellable can also keep watching. This one's my own wallet: I'll start watching, then send my KLED to another wallet.

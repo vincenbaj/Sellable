@@ -20,7 +20,7 @@ The same checks work from **Telegram**: message the bot `/check <token> 500` (or
 
 > A brief reads like: *Your wallet shows $X at CoinGecko prices, but only $Y can be sold right now within the 5% slippage cap, a Z% haircut [F2, F3, F1, F4].* Each [F#] links to the figure's source.
 
-- **Demo video:** _add your YouTube / Loom / X link here_
+- **Demo video (3 min):** [youtu.be/HcFaIsUu4NA](https://youtu.be/HcFaIsUu4NA)
 - **Live demo:** [http://129.226.192.241](http://129.226.192.241) (public demo mode: 10 new checks per visitor every 10 minutes; to watch a wallet there, use **Get alerts on Telegram**, which watches one wallet per person through the bot)
 
 | Check before you buy | Position detail | Explained alert |
