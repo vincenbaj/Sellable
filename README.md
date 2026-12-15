@@ -27,7 +27,7 @@ The same checks work from **Telegram**: message the bot `/check <token> 500` (or
 |---|---|---|
 | ![verdict](docs/screenshots/verdict.png) | ![position](docs/screenshots/position.png) | ![alerts](docs/screenshots/alerts.png) |
 
-_All three are real runs on live data: a before-you-buy check of ACAT at $500, and watch mode on a small demo wallet (SOL, KLED, AVA) after AVA was moved to another wallet._
+_All three are real runs on live data, taken from the demo video: a before-you-buy check of $500 of TWO, the TWO position of one of its top holders (a public wallet), and the alert after KLED was moved out of a small demo wallet._
 
 ---
 
